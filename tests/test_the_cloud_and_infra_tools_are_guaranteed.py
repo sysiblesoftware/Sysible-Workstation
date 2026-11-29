@@ -401,11 +401,17 @@ def test_every_downloaded_artifact_is_verified_before_it_is_installed():
 # FINGERPRINT per vendor and fails closed; docker, kubernetes, microsoft,
 # google-cloud, hashicorp and github-cli all go through it.
 #
-# VSCodium does not. Its key is fetched inline from gitlab.com and dearmored
-# straight into /usr/share/keyrings with no fingerprint check, so whatever that
-# URL serves becomes a trusted apt source for the image. It is listed here
-# openly rather than passing silently; see the task tracking it.
-KEYRINGS_NOT_PINNED = {"vscodium-archive-keyring.gpg"}
+# VSCodium used to be the one that did not. Its key was fetched inline from
+# gitlab.com and dearmored straight into /usr/share/keyrings with no fingerprint
+# check, so whatever that URL served at build time became a trusted apt source
+# for every image, with TLS as the only check. It now goes through the
+# provisioner with a pinned fingerprint like the rest.
+#
+# SO THIS SET IS EMPTY, AND IS MEANT TO STAY EMPTY. It is kept rather than
+# deleted because an entry here is the readable way to say "this key is trusted
+# on TLS alone" -- and that is exactly what must not happen quietly. Adding a
+# name back is not a way to make this test pass; pin the key instead.
+KEYRINGS_NOT_PINNED = set()
 
 
 def test_no_new_apt_key_is_trusted_without_a_pinned_fingerprint():
@@ -435,4 +441,46 @@ def test_nothing_is_downloaded_straight_into_the_image():
     assert not offenders, (
         "these download straight onto an executable path instead of to /tmp, "
         "so there is no point at which they could be verified: %s" % offenders
+    )
+
+
+# The hook no longer fetches any key, so fetch-third-party-keyrings.sh is now the
+# ONLY route by which an apt signing key reaches /usr/share/keyrings. The test
+# above guards the hook; nothing guarded the provisioner, which is where the next
+# key will actually be added.
+#
+# The script does fail closed on an unpinned keyring at build time -- but that is
+# a 45-minute ISO build finding out, on a runner, from a FATAL line in a long log.
+# This catches the same mistake in the suite instead.
+KEYSCRIPT = ROOT / "packages/sysible-release/scripts/fetch-third-party-keyrings.sh"
+
+
+def test_the_provisioner_pins_every_key_it_fetches():
+    lines = _logical_lines(KEYSCRIPT)
+
+    fetched = set()
+    for l in lines:
+        m = re.match(r"fetch\s+(\S+)\s+(\S+)$", l)
+        if m:
+            fetched.add(m.group(2))
+    assert fetched, (
+        "no `fetch <url> <dest>` lines found in %s -- the parse is broken, and a "
+        "broken parse here would pass no matter what the script did" % KEYSCRIPT
+    )
+
+    # A pin is a case label naming the keyring with a NON-EMPTY fingerprint list.
+    # `*) echo "" ;;` is the fail-closed default and must not count as one.
+    pinned = set()
+    for l in lines:
+        m = re.match(r'([A-Za-z0-9._-]+\.gpg)\)\s*echo\s+"([0-9A-Fa-f ]*)"', l)
+        if m and m.group(2).split():
+            pinned.add(m.group(1))
+
+    unpinned = sorted(fetched - pinned)
+    assert not unpinned, (
+        "the key provisioner fetches these keyrings with no pinned fingerprint "
+        "in pins_for(): %s. Every one of them is the trust anchor for a whole "
+        "apt repository, so an unpinned fetch means TLS to the key's host is the "
+        "only thing standing between a hijacked URL and an image that trusts "
+        "whatever it signs." % unpinned
     )

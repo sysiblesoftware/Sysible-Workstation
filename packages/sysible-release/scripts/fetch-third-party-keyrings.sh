@@ -34,6 +34,11 @@ pins_for() {
         github-cli.gpg)   echo "2C6106201985B60E6C7AC87323F3D4EA75716059 7F38BBB59D064DBCB3D84D725612B36462313325" ;;   # gh is mid-rotation: cli.github.com's CDN serves two keyring variants (old primary 2C61..., new primary 7F38...). Accept either; both come from GitHub's TLS endpoint.
         kubernetes.gpg)   echo "DE15B14486CD377B9E876E1A234654DA9A296436" ;;   # pkgs.k8s.io v1.31 signing key (observed on a trusted network)
         google-cloud.gpg) echo "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796 35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3" ;;   # packages.cloud.google.com apt-key.gpg is mid-rotation: old "Google Cloud Packages Automatic Signing Key" (EB4C...) + new "Artifact Registry Repository Signer <artifact-registry-repository-signer@google.com>" (35BA..., verified out-of-band on keyserver.ubuntu.com). Accept either; both come from Google's TLS endpoint.
+        vscodium-archive-keyring.gpg) echo "1302DE60231889FE1EBACADC54678CF75A278D9C" ;;   # VSCodium's apt repo (download.vscodium.com/debs). rsa4096, created 2018-10-09,
+                          # uid "Pavlo Rudyi <paulcarroty@riseup.net>" -- the maintainer of the repo VSCodium's own README points at. Confirmed before
+                          # pinning (vendor-probe.yml, the VSCodium step) rather than taken from the key URL, which would pin nothing: keyserver.ubuntu.com
+                          # publishes this same primary under that same uid and lists exactly ONE key for the address, and the key verifies the InRelease of
+                          # download.vscodium.com/debs -- a different host from the key, so whoever controls the gitlab URL alone cannot satisfy both.
         *)                echo "" ;;   # no pin -> refused as fatal below (fail-closed)
     esac
 }
@@ -84,5 +89,6 @@ fetch https://apt.releases.hashicorp.com/gpg                            hashicor
 fetch https://packages.microsoft.com/keys/microsoft.asc                 microsoft.gpg
 fetch https://cli.github.com/packages/githubcli-archive-keyring.gpg      github-cli.gpg
 fetch https://packages.cloud.google.com/apt/doc/apt-key.gpg             google-cloud.gpg
+fetch https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg vscodium-archive-keyring.gpg
 
 echo "sysible-release: vendor keyrings installed in $KR"

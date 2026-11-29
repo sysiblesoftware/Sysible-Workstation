@@ -98,10 +98,22 @@ if [ "$_https_ok" -ne 1 ]; then
     exit 1
 fi
 
-# Fetch the vendor signing keys into /usr/share/keyrings (matches the .sources
-# that sysible-release installed). Ships with sysible-release.
+# Provision the vendor apt signing keys into /usr/share/keyrings (matches the
+# .sources files sysible-release installed, and the vscodium.list written below).
+# Ships with sysible-release. fetch-third-party-keyrings.sh is the SINGLE
+# authoritative key provisioner: it installs every vendor keyring to those exact
+# paths WITH fingerprint pinning and FAILS CLOSED on any unpinned or tampered
+# key. Do NOT re-fetch any of these keys unpinned here — that would overwrite the
+# pinned keyrings with TLS-only-trusted copies and silently defeat the
+# supply-chain defense. FAIL CLOSED if the provisioner is missing or not
+# executable rather than building an image whose vendor repos are unverified.
+echo "-- provisioning vendor apt signing keys (pinned) --"
 if [ -x /usr/share/sysible/scripts/fetch-third-party-keyrings.sh ]; then
     /usr/share/sysible/scripts/fetch-third-party-keyrings.sh
+else
+    echo "FATAL: pinned keyring provisioner /usr/share/sysible/scripts/fetch-third-party-keyrings.sh" >&2
+    echo "       is missing or not executable — refusing to build without pinned vendor keys." >&2
+    exit 1
 fi
 apt-get update
 
@@ -147,17 +159,30 @@ echo "kubeadm/kubelet/cri-tools/kubernetes-cni installed; kubelet left disabled"
 # of Microsoft's proprietary `code` .deb, which is NOT licensed for redistribution
 # inside another distro. VSCodium's apt repo carries both amd64 and arm64.
 echo "== vscodium (Code-OSS build of VS Code) =="
-install -d -m0755 /usr/share/keyrings
 # REQUIRED. linux.html says VSCodium is "baked into the image - nothing to
 # install before you start", and the release body names it too. It used to be
 # optional: a repo hiccup printed a WARNING into a 35-minute log and the ISO
 # shipped without the editor it advertised.
 #
-# The failure paths still drop the vscodium source before exiting, so a partial
-# run cannot leave an apt source behind that breaks a later apt-get update.
-$CURL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
-     | gpg --dearmor -o /usr/share/keyrings/vscodium-archive-keyring.gpg \
-    || { echo "ERROR: could not fetch the VSCodium signing key." >&2; exit 1; }
+# THE SIGNING KEY IS NOT FETCHED HERE, and must never be again. It used to be:
+# curl'd from gitlab.com and dearmored straight into /usr/share/keyrings, which
+# made whatever that URL served at build time a trusted apt source for every
+# Workstation image with TLS as the only check. A signing key is the trust
+# anchor for a WHOLE repository -- apt installs anything signed by it without
+# complaint -- so VSCodium's key goes through the pinned provisioner above like
+# every other vendor key: one expected fingerprint, fail closed on anything
+# else. Nothing in this hook writes to /usr/share/keyrings any more.
+#
+# Fail closed if the keyring is not there rather than adding an apt source with
+# no verified key behind it. The failure paths still drop the vscodium source
+# before exiting, so a partial run cannot leave an apt source behind that breaks
+# a later apt-get update.
+if [ ! -s /usr/share/keyrings/vscodium-archive-keyring.gpg ]; then
+    echo "FATAL: /usr/share/keyrings/vscodium-archive-keyring.gpg is missing — the" >&2
+    echo "       pinned provisioner did not install it. Refusing to add the VSCodium" >&2
+    echo "       apt source with no fingerprint-verified key behind it." >&2
+    exit 1
+fi
 echo 'deb [signed-by=/usr/share/keyrings/vscodium-archive-keyring.gpg] https://download.vscodium.com/debs vscodium main' \
     > /etc/apt/sources.list.d/vscodium.list
 if apt-get update && apt-get install -y --no-install-recommends codium; then
