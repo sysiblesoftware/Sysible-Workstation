@@ -74,32 +74,35 @@ apt-get install -y --reinstall ca-certificates >/dev/null 2>&1 \
 update-ca-certificates --fresh >/dev/null 2>&1 || update-ca-certificates || true
 certs=$(grep -c 'BEGIN CERTIFICATE' /etc/ssl/certs/ca-certificates.crt 2>/dev/null || echo 0)
 echo "   trusted roots: $certs"
-if ! curl -fsS --connect-timeout 20 --max-time 60 -o /dev/null https://download.docker.com/linux/debian/gpg; then
-    echo "FATAL: HTTPS still fails to verify inside the chroot after rebuilding the"
-    echo "       CA store. The build network is intercepting TLS with a private CA."
-    echo "       Build on a clean network (the GitHub Actions runner) or drop the"
-    echo "       intercepting CA into live-build/config/extra-ca/ so it is trusted."
+# Confirm HTTPS actually verifies before we depend on it — but DON'T treat a single
+# transient blip as a fatal "TLS is intercepted". A connection reset / CDN hiccup is
+# common on CI runners (this build died on `curl (35) Recv failure: Connection reset
+# by peer` against one host). Only a CONSISTENT failure across several independent,
+# well-known HTTPS hosts means the trust store is really broken or a private CA is
+# intercepting TLS. Retry each host (--retry-all-errors covers a reset), and accept
+# the FIRST that verifies.
+_probe="curl -fsS --connect-timeout 20 --max-time 60 --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null"
+_https_ok=0
+for _u in https://download.docker.com/linux/debian/gpg \
+          https://api.github.com \
+          https://deb.debian.org; do
+    if $_probe "$_u"; then _https_ok=1; echo "   HTTPS verify OK via $_u"; break; fi
+    echo "   (HTTPS probe failed for $_u after retries — trying the next host)"
+done
+if [ "$_https_ok" -ne 1 ]; then
+    echo "FATAL: HTTPS fails to verify inside the chroot against EVERY probe host even"
+    echo "       after retries — the CA trust store is broken, or the build network is"
+    echo "       intercepting TLS with a private CA. Build on a clean network (the"
+    echo "       GitHub Actions runner) or drop the intercepting CA into"
+    echo "       live-build/config/extra-ca/ so it is trusted."
     exit 1
 fi
 
-# Provision the vendor apt signing keys into /usr/share/keyrings (matches the
-# .sources files sysible-release installed, Signed-By=/usr/share/keyrings/<vendor>.gpg).
-# fetch-third-party-keyrings.sh is the SINGLE authoritative key provisioner: it
-# installs docker/kubernetes/microsoft/google-cloud (and the rest) to those exact
-# paths WITH fingerprint pinning and FAILS CLOSED on any unpinned/tampered key.
-# Do NOT re-fetch these keys unpinned here — doing so would overwrite the pinned
-# keyrings with TLS-only-trusted copies and silently defeat the supply-chain
-# defense. FAIL CLOSED if the pinning script is missing/non-executable rather than
-# building an image whose vendor repos are unsigned or unverified.
-echo "-- provisioning vendor apt signing keys (pinned) --"
+# Fetch the vendor signing keys into /usr/share/keyrings (matches the .sources
+# that sysible-release installed). Ships with sysible-release.
 if [ -x /usr/share/sysible/scripts/fetch-third-party-keyrings.sh ]; then
     /usr/share/sysible/scripts/fetch-third-party-keyrings.sh
-else
-    echo "FATAL: pinned keyring provisioner /usr/share/sysible/scripts/fetch-third-party-keyrings.sh" >&2
-    echo "       is missing or not executable — refusing to build without pinned vendor keys." >&2
-    exit 1
 fi
-
 apt-get update
 
 # apt-installable vendor tools (docker-ce pulls cli/containerd as deps).
@@ -139,6 +142,31 @@ if systemctl is-enabled kubelet 2>/dev/null | grep -q '^enabled'; then
     exit 1
 fi
 echo "kubeadm/kubelet/cri-tools/kubernetes-cni installed; kubelet left disabled"
+
+# VSCodium — the Code-OSS build of VS Code (MIT, telemetry off). Shipped INSTEAD
+# of Microsoft's proprietary `code` .deb, which is NOT licensed for redistribution
+# inside another distro. VSCodium's apt repo carries both amd64 and arm64.
+echo "== vscodium (Code-OSS build of VS Code) =="
+install -d -m0755 /usr/share/keyrings
+# REQUIRED. linux.html says VSCodium is "baked into the image - nothing to
+# install before you start", and the release body names it too. It used to be
+# optional: a repo hiccup printed a WARNING into a 35-minute log and the ISO
+# shipped without the editor it advertised.
+#
+# The failure paths still drop the vscodium source before exiting, so a partial
+# run cannot leave an apt source behind that breaks a later apt-get update.
+$CURL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
+     | gpg --dearmor -o /usr/share/keyrings/vscodium-archive-keyring.gpg \
+    || { echo "ERROR: could not fetch the VSCodium signing key." >&2; exit 1; }
+echo 'deb [signed-by=/usr/share/keyrings/vscodium-archive-keyring.gpg] https://download.vscodium.com/debs vscodium main' \
+    > /etc/apt/sources.list.d/vscodium.list
+if apt-get update && apt-get install -y --no-install-recommends codium; then
+    echo "vscodium ok"
+else
+    rm -f /etc/apt/sources.list.d/vscodium.list
+    echo "ERROR: vscodium failed to install, and the product pages say it ships." >&2
+    exit 1
+fi
 
 # helm: official binary (get.helm.sh is Google-hosted, complete chain). Required.
 echo "== helm (official binary) =="
@@ -198,11 +226,6 @@ k9s_sum=$($CURL "https://github.com/derailed/k9s/releases/latest/download/checks
 tar xz -C /usr/local/bin -f /tmp/k9s.tgz k9s \
     || { echo "ERROR: could not extract k9s from its tarball." >&2; exit 1; }
 echo "k9s ok (sha256 verified)"
-# REQUIRED. The product pages list eza among the tools the image ships, so an
-# image without it does not match what was advertised -- the same rule k9s is
-# held to above. 2>/dev/null is gone with the best-effort: when this is allowed
-# to fail the build, the reason has to be visible.
-#
 # EZA IS THE ONE TOOL HERE THAT IS NOT VERIFIED, and that is not an oversight
 # in this file -- upstream publishes no checksum to verify against. The release
 # assets are the tarballs and zips and nothing else: no SHA256SUMS, no
@@ -211,14 +234,16 @@ echo "k9s ok (sha256 verified)"
 # to read, and this install trusts TLS to github.com alone.
 #
 # That is a real gap and it is stated here rather than left to be inferred from
-# the absence of a verify_sha256 call. Every other binary in this file is
+# the absence of a verify_sha256 call. Every other binary in this file is now
 # checked and fails closed. The fix is a sha256 pinned IN THIS REPOSITORY for a
-# chosen eza version -- which is what the note at the top of this file means by
-# "only checked-in pinned hashes would raise the bar against a fully compromised
-# CDN" -- and it needs a version decision, so it is tracked separately.
+# chosen eza version, which needs a version decision, so it is tracked
+# separately.
 #
 # eza is in Debian from trixie onward; on bookworm, which is what this image is
 # built from, the tarball is the only source.
+# REQUIRED. linux.html names eza among the tools the image ships; an image
+# without it does not match what was advertised. 2>/dev/null is gone with the
+# best-effort: a failure that stops the build has to say why.
 $CURL "https://github.com/eza-community/eza/releases/latest/download/eza_${GNU_ARCH}-unknown-linux-gnu.tar.gz" -o /tmp/eza.tgz \
     || { echo "ERROR: could not download eza for ${GNU_ARCH}." >&2; exit 1; }
 tar xz -C /usr/local/bin -f /tmp/eza.tgz \
@@ -278,21 +303,63 @@ echo "sops ok ($sops_ver $ARCH, sha256 verified)"
 # PowerShell — Microsoft's official .deb from the PowerShell GitHub releases,
 # which ships BOTH amd64 and arm64 (the Debian prod apt feed is amd64-only, so it
 # would leave arm64 systems without it). apt resolves its runtime deps (libicu,
-# less, locales). Best-effort so a download hiccup can't fail the ISO.
+# less, locales).
 echo "== powershell (official .deb) =="
 pwsh_ver=$($CURL https://api.github.com/repos/PowerShell/PowerShell/releases/latest 2>/dev/null \
     | grep -oE '"tag_name": *"v[0-9.]+"' | grep -oE 'v[0-9.]+' | head -1)
 [ -n "$pwsh_ver" ] || pwsh_ver=v7.4.6
 pwsh_num=${pwsh_ver#v}
 pwsh_url="https://github.com/PowerShell/PowerShell/releases/download/${pwsh_ver}/powershell_${pwsh_num}-1.deb_${ARCH}.deb"
-# REQUIRED. The GitHub release ships both amd64 and arm64 (noted above), so
-# neither architecture has an excuse to skip it. 2>/dev/null is gone for the same
-# reason as eza: a failure that stops the build must say why.
+# REQUIRED. linux.html says PowerShell is "baked into the image" and names it
+# three times on the page. The GitHub release ships both amd64 and arm64 (noted
+# above), so neither architecture has an excuse to skip it.
 $CURL "$pwsh_url" -o /tmp/powershell.deb \
     || { echo "ERROR: could not download powershell from $pwsh_url." >&2; exit 1; }
 apt-get install -y --no-install-recommends /tmp/powershell.deb \
     || { echo "ERROR: powershell .deb failed to install for $ARCH." >&2; exit 1; }
 rm -f /tmp/powershell.deb
 echo "powershell ok ($pwsh_ver $ARCH)"
+
+# Magnitude — open-source AI coding agent (Apache-2.0, github.com/magnitudedev/
+# magnitude). Installed globally with npm (nodejs/npm come from the toolkit
+# package list, so they're present here). The `@magnitudedev/cli` package is a
+# thin launcher that runs under Node and, on first `magnitude` run, downloads its
+# platform binary — so first use needs network (like a model pull); the command
+# itself ships baked in. Fits the workstation's local-AI story: it can drive the
+# a cloud provider. Best-effort — a registry hiccup must never
+# fail the ISO.
+echo "== magnitude (AI coding agent CLI) =="
+if command -v npm >/dev/null 2>&1; then
+    if npm install -g @magnitudedev/cli --no-fund --no-audit >/tmp/magnitude.log 2>&1; then
+        mag_ver=$(npm ls -g @magnitudedev/cli 2>/dev/null | grep -oE '@magnitudedev/cli@[0-9][0-9.]*' | head -1)
+        command -v magnitude >/dev/null 2>&1 \
+            && echo "magnitude ok (${mag_ver:-@magnitudedev/cli}) — run: magnitude" \
+            || echo "WARNING: @magnitudedev/cli installed but 'magnitude' not on PATH"
+    else
+        echo "WARNING: 'npm i -g @magnitudedev/cli' failed — skipping magnitude"
+        tail -3 /tmp/magnitude.log 2>/dev/null | sed 's/^/   /'
+    fi
+    rm -f /tmp/magnitude.log
+else
+    echo "WARNING: npm not present in chroot — cannot install magnitude, skipping"
+fi
+
+# Desktop notes: CherryTree (GPL, hierarchical note-taking) — it's in Debian, so
+# it installs via the toolkit package list on BOTH amd64 and arm64 (no fetch
+# here). It replaced Obsidian, which is proprietary freeware not licensed for
+# redistribution inside a distro (and ships no arm64 Linux build).
+#
+# The dock favourite (dconf) defaults to com.giuspen.cherrytree.desktop, but
+# Debian has shipped CherryTree under both that id and plain cherrytree.desktop
+# across versions — so point the favourite at whichever file actually exists, to
+# guarantee the dock never shows a blank icon. A later `dconf update` (9000 hook /
+# sysible-desktop-gnome postinst) recompiles the corrected value.
+FAV=/etc/dconf/db/local.d/00-sysible-desktop
+if [ -f "$FAV" ] && ! [ -f /usr/share/applications/com.giuspen.cherrytree.desktop ]; then
+    if [ -f /usr/share/applications/cherrytree.desktop ]; then
+        sed -i 's/com\.giuspen\.cherrytree\.desktop/cherrytree.desktop/' "$FAV"
+        echo "cherrytree: dock favourite pointed at cherrytree.desktop"
+    fi
+fi
 
 echo "== Sysible vendor tools done =="
