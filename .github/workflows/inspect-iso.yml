@@ -151,3 +151,80 @@ jobs:
           for c in $(ls root2/usr/lib/live/config/ 2>/dev/null | grep -iE "gdm3?$"); do echo "== $c =="; sed -n '1,80p' "root2/usr/lib/live/config/$c"; done
           echo "----- plymouth units gdm interacts with -----"
           for u in plymouth-quit plymouth-quit-wait plymouth-start; do echo "== $u.service =="; grep -vE '^\s*#|^\s*$' "root2/usr/lib/systemd/system/$u.service" 2>&1; done
+
+      # FACT 6 is the only step here that ASSERTS. The others print evidence for a
+      # human to read, which is right for chasing a greeter that will not start.
+      # This one answers a yes/no question, so it answers it with an exit code.
+      #
+      # It exists because no build hook can. 9500 runs before 9600, so it cannot
+      # see the symlinks 9600 creates -- asserting enable-state there is what cost
+      # this edition its ISO run #33 -- and 9600 verifies the chroot it just wrote,
+      # not the image that came out the far end. Reading the shipped squashfs is
+      # the only way to know what a machine will actually boot.
+      #
+      # The first-boot units carry ConditionKernelCommandLine=!boot=live, so they
+      # are deliberately inert on the live ISO. Their SYMLINKS still have to be
+      # there: they are created in the chroot, which is this same rootfs, and they
+      # are what makes the units run once the system is installed.
+      - name: "FACT 6 — is the first-boot wiring actually present in the shipped image?"
+        run: |
+          set -eu
+          mkdir -p root3
+          unsquashfs -q -d root3 fs.squashfs \
+            etc/systemd/system usr/lib/systemd/system usr/lib/sysible etc/sysible \
+            2>&1 | tail -2 || true
+
+          bad=0
+          note() { echo "  $1"; }
+          want_link() {
+            if [ -L "root3/$1" ]; then note "OK      $1"
+            else note "MISSING $1 — $2"; bad=1; fi
+          }
+          want_file() {
+            if [ -f "root3/$1" ]; then note "OK      $1"
+            else note "MISSING $1 — $2"; bad=1; fi
+          }
+          want_exec() {
+            if [ -x "root3/$1" ]; then note "OK      $1"
+            else note "MISSING/NOT EXEC $1 — $2"; bad=1; fi
+          }
+
+          echo "----- first-boot units enabled on disk -----"
+          want_link etc/systemd/system/multi-user.target.wants/sysible-regenerate-ssh-host-keys.service \
+            "every install would boot with the same SSH identity"
+          want_link etc/systemd/system/multi-user.target.wants/sysible-refresh-firstboot.service \
+            "a new machine would never bring itself up to date"
+
+          echo "----- the vendor refresh: on its timer, off the boot path -----"
+          want_link etc/systemd/system/timers.target.wants/sysible-vendor-refresh.timer \
+            "the twenty-odd binaries in /usr/local/bin would never be refreshed, and the only symptom is their version"
+          want_file usr/lib/systemd/system/sysible-vendor-refresh.service "the timer would fire into nothing"
+          want_file usr/lib/systemd/system/sysible-vendor-refresh.timer "nothing would start the refresh"
+          want_exec usr/lib/sysible/install-vendor-tools "the unit would fail immediately"
+          if [ -L root3/etc/systemd/system/multi-user.target.wants/sysible-vendor-refresh.service ]; then
+            note "WRONG   the vendor refresh service is in multi-user.target.wants — as a oneshot it would hold the login prompt behind twenty-one downloads"
+            bad=1
+          else
+            note "OK      the vendor refresh service is NOT on the boot path"
+          fi
+
+          echo "----- the handoff flag the unit waits on -----"
+          flag=$(grep -oE 'ConditionPathExists=\S+' root3/usr/lib/systemd/system/sysible-vendor-refresh.service | cut -d= -f2)
+          note "unit waits on: $flag"
+          case "$flag" in
+            */updates.wanted)
+              note "WRONG   refresh-system deletes updates.wanted on every exit path, so this unit could never run once"
+              bad=1 ;;
+            *) note "OK      not gated on a flag that gets deleted first" ;;
+          esac
+          if grep -q "$(basename "$flag")" root3/usr/lib/sysible/refresh-system; then
+            note "OK      refresh-system writes that same flag"
+          else
+            note "WRONG   nothing writes $flag, so the condition is never satisfied and the refresh silently never runs"
+            bad=1
+          fi
+
+          echo
+          [ "$bad" -eq 0 ] || { echo "FACT 6: the shipped image is mis-wired (see WRONG/MISSING above)" >&2; exit 1; }
+          echo "FACT 6: first-boot wiring is correct in the shipped image"
+

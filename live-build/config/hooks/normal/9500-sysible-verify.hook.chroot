@@ -666,6 +666,28 @@ echo "== sysible-verify: first-boot system update =="
 # symptom is a note on a first boot that nobody reads.
 [ -x /usr/lib/sysible/install-vendor-tools ] \
     || fail "/usr/lib/sysible/install-vendor-tools is missing or not executable — the vendor binaries in /usr/local/bin could never be updated on this machine"
+# And the unit pair that actually runs it after install. Both files, because the
+# timer is what starts the service and 9600 enables the timer, not the service.
+#
+# Files only here. 9600 does the enabling and hooks run in lexical order, so
+# this file cannot see those symlinks yet -- asserting enable-state here is what
+# cost this edition its ISO run #33.
+[ -f /usr/lib/systemd/system/sysible-vendor-refresh.service ] \
+    || fail "sysible-vendor-refresh.service is not in the image — nothing would refresh the vendor binaries after install"
+[ -f /usr/lib/systemd/system/sysible-vendor-refresh.timer ] \
+    || fail "sysible-vendor-refresh.timer is not in the image — the refresh service would sit there with nothing to start it"
+
+# No [Install] on the service: enabling it would put a oneshot full of downloads
+# into multi-user.target, holding the login prompt behind them.
+if grep -q '^\[Install\]' /usr/lib/systemd/system/sysible-vendor-refresh.service; then
+    fail "sysible-vendor-refresh.service declares [Install] — enabling it would hold the desktop behind twenty-one downloads, which the timer exists to prevent"
+fi
+
+# And it must not wait on updates.wanted, which refresh-system deletes before
+# this unit could ever see it -- the refresh would never run and would look fine.
+if grep -q 'ConditionPathExists=/etc/sysible/updates.wanted' /usr/lib/systemd/system/sysible-vendor-refresh.service; then
+    fail "sysible-vendor-refresh.service is gated on updates.wanted, a flag refresh-system removes on every exit path — the refresh would silently never happen"
+fi
 [ -x /usr/local/bin/sysible-refresh ] \
     || fail "/usr/local/bin/sysible-refresh is missing — there would be no supported way to run an update by hand"
 # The Workstation has no installer question to answer this, so the request ships

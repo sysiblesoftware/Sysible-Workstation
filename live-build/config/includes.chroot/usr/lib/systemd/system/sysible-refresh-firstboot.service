@@ -37,7 +37,14 @@ After=network-online.target
 # this gates the login prompt too. That is deliberate and it is what was asked
 # for ("Windows and ubuntu do this"): the machine finishes updating before
 # anyone can type, rather than changing underneath someone already using it.
-Before=sysible-apps-firstboot.service
+# NO Before= HERE ANY MORE. This said Before=sysible-apps-firstboot.service,
+# a unit this edition does not ship -- Workstation has no platform-install
+# unit at all, so the directive ordered this against nothing and only looked
+# like it meant something. It came from Server's copy of this file.
+#
+# What this unit is actually in front of on a Workstation is the login prompt,
+# which is why the vendor downloads were moved out of it and onto
+# sysible-vendor-refresh.timer.
 
 [Service]
 Type=oneshot

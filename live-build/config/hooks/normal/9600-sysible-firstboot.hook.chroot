@@ -51,6 +51,28 @@ systemctl enable sysible-refresh-firstboot.service 2>/dev/null || {
         /etc/systemd/system/multi-user.target.wants/sysible-refresh-firstboot.service
 }
 
+# --- the vendor-binary refresh, kept OFF the boot path ----------------------
+# The twenty-odd binaries in /usr/local/bin have no apt repo, so apt cannot
+# touch them and they keep the shipped version indefinitely. The shared
+# installer can refresh them; the only question was when.
+#
+# A TIMER. On this edition sysible-refresh-firstboot.service is what stands
+# between power-on and the login prompt, so running twenty-one downloads inside
+# it -- which is what it briefly did -- means somebody watching a console. And
+# simply ordering a unit after it does not work: refresh-system deletes
+# updates.wanted on every exit path, so anything gated on that flag and
+# scheduled later never runs.
+#
+# Only the TIMER gets enabled. The service has no [Install] section on purpose,
+# so it cannot land in multi-user.target.wants where a oneshot would hold the
+# target open for the whole download.
+chmod 0755 /usr/lib/sysible/install-vendor-tools 2>/dev/null || true
+systemctl enable sysible-vendor-refresh.timer 2>/dev/null || {
+    mkdir -p /etc/systemd/system/timers.target.wants
+    ln -sf /usr/lib/systemd/system/sysible-vendor-refresh.timer \
+        /etc/systemd/system/timers.target.wants/sysible-vendor-refresh.timer
+}
+
 _fbfail() { echo "SYSIBLE-FIRSTBOOT FATAL: $1" >&2; exit 1; }
 ls /etc/ssh/ssh_host_*key >/dev/null 2>&1 \
     && _fbfail "SSH host keys are still in the image — every install would share one identity"
@@ -64,4 +86,11 @@ ls /etc/ssh/ssh_host_*key >/dev/null 2>&1 \
     || _fbfail "/usr/lib/sysible/refresh-system is missing or not executable"
 [ -s /etc/sysible/updates.wanted ] \
     || _fbfail "/etc/sysible/updates.wanted is missing — refresh-system treats its absence as 'do not update', so the unit would run and do nothing on every Workstation"
-echo "sysible-firstboot: stripped baked SSH host keys; first-boot regen enabled and verified"
+[ -L /etc/systemd/system/timers.target.wants/sysible-vendor-refresh.timer ] \
+    || _fbfail "sysible-vendor-refresh.timer is not enabled — the vendor binaries in /usr/local/bin would never be refreshed on this machine, and the only symptom would be their version"
+[ -x /usr/lib/sysible/install-vendor-tools ] \
+    || _fbfail "/usr/lib/sysible/install-vendor-tools is missing or not executable — the timer would fire into nothing"
+if [ -L /etc/systemd/system/multi-user.target.wants/sysible-vendor-refresh.service ]; then
+    _fbfail "sysible-vendor-refresh.service is wired into multi-user.target — as a oneshot it would hold the login prompt behind twenty-one downloads, which is what moving it to a timer was meant to stop"
+fi
+echo "sysible-firstboot: stripped baked SSH host keys; first-boot regen enabled and verified; vendor refresh on its timer, off the boot path"

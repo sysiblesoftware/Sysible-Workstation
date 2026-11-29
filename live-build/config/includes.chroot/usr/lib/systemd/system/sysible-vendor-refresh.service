@@ -1,0 +1,40 @@
+# Refresh the vendor binaries that apt cannot manage.
+#
+# Twenty-odd tools here are plain binaries in /usr/local/bin with no apt
+# repository behind them -- helm, tofu, k9s, eza, sops, stern, kustomize,
+# argocd, flux, gitleaks, terragrunt, tflint, k6, dive, act, trivy, syft,
+# kubectx, kubens, uv. apt will not upgrade a file it does not own, so without
+# something like this they keep whatever version the ISO shipped for good.
+#
+# DELIBERATELY NO [Install] SECTION. Nothing may enable this unit directly; it
+# is started by sysible-vendor-refresh.timer and by nothing else. A Type=oneshot
+# unit sitting in multi-user.target.wants holds that target open until it
+# finishes, and finishing here means twenty-one downloads -- on a Workstation
+# that is time spent staring at a console instead of a desktop. The refresh ran
+# inline from refresh-system until exactly that was noticed.
+#
+# THE FLAG IS DELIBERATELY NOT updates.wanted. refresh-system removes that file
+# on every exit path it takes, so a unit gated on it and scheduled afterwards
+# would never run once -- and would read, to anyone looking, as correctly wired.
+# refresh-system writes vendor-refresh.wanted instead; this unit consumes it.
+#
+# ExecStartPost runs only when ExecStart succeeded, so an interrupted or failed
+# refresh leaves the flag alone and the timer picks it up again next boot. The
+# installer is fail-closed throughout: anything whose published checksum cannot
+# be matched is not installed, so a half-finished run leaves each tool either
+# updated or exactly as shipped, and never unverified.
+[Unit]
+Description=Refresh the vendor binaries apt cannot manage
+Documentation=https://sysible.com
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/sysible/vendor-refresh.wanted
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1800
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/lib/sysible/install-vendor-tools
+ExecStartPost=/bin/rm -f /etc/sysible/vendor-refresh.wanted

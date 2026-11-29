@@ -1,0 +1,40 @@
+# Start the vendor-binary refresh a few minutes into the session, not during boot.
+#
+# WHY A TIMER. The refresh briefly lived inside sysible-refresh-firstboot.service
+# -- Type=oneshot, TimeoutStartSec=1200, and on this edition the unit standing
+# between power-on and the login prompt. Adding twenty-one verified downloads to
+# a budget already holding dpkg --configure, an apt update and up to three
+# full-upgrade attempts meant a slow link got the unit killed part-way, with the
+# user watching a console throughout.
+#
+# Ordering it later was not an option either: refresh-system deletes
+# updates.wanted on every exit path, so anything gated on that flag and
+# scheduled after it never runs at all.
+#
+# timers.target does not wait for what it activates, so this is off the boot path
+# completely -- the desktop comes up on its own schedule no matter how slow
+# GitHub is being.
+#
+# OnBootSec=5min rather than immediately: the first login is what somebody is
+# actually waiting for, and a CLI tool being five minutes behind is worth
+# nothing beside it.
+#
+# ONCE PER BOOT, not on a repeating interval. The service clears its flag only on
+# success, so a failure retries at the next boot and a success does not run
+# again. OnUnitActiveSec=1w would keep a long-lived Workstation genuinely
+# current, which is the real answer to staleness -- but it also means every
+# machine pulling twenty-one binaries from GitHub unattended every week, with a
+# chance of moving somebody's toolchain mid-task. That is a product decision and
+# does not belong in a quiet edit here.
+[Unit]
+Description=Refresh the vendor binaries shortly after boot
+Documentation=https://sysible.com
+ConditionKernelCommandLine=!boot=live
+
+[Timer]
+OnBootSec=5min
+AccuracySec=1min
+Unit=sysible-vendor-refresh.service
+
+[Install]
+WantedBy=timers.target
