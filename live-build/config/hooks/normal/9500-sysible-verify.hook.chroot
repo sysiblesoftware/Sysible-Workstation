@@ -644,4 +644,29 @@ PSRC=/opt/sysible-src
 [ ! -e "$PSRC" ] || fail "$PSRC exists — a source checkout is being baked into the image again, which is how a live GitHub token shipped in v1.0.10"
 echo "sysible-verify: OK — dependencies present, no platform payload (install-sysible fetches it)."
 
+# THE FIRST-BOOT SYSTEM UPDATE SHIPPED, and is wired the way it has to be.
+#
+# Only the facts that are already true at 9500 are checked here. Whether the
+# unit is ENABLED is checked in 9600-sysible-firstboot, which is the hook that
+# enables it -- hooks run in lexical order, so this file runs first and nothing
+# is enabled yet when it does. Asserting it here is what killed ISO run #33.
+echo "== sysible-verify: first-boot system update =="
+[ -f /usr/lib/systemd/system/sysible-refresh-firstboot.service ] \
+    || fail "sysible-refresh-firstboot.service is not in the image — a freshly installed Workstation would be handed over already behind"
+[ -x /usr/lib/sysible/refresh-system ] \
+    || fail "/usr/lib/sysible/refresh-system is missing or not executable — its unit would fail on the first boot"
+[ -x /usr/local/bin/sysible-refresh ] \
+    || fail "/usr/local/bin/sysible-refresh is missing — there would be no supported way to run an update by hand"
+# The Workstation has no installer question to answer this, so the request ships
+# in the image as a product decision (see the comment inside the file).
+[ -s /etc/sysible/updates.wanted ] \
+    || fail "/etc/sysible/updates.wanted is missing — refresh-system reads its absence as 'do not update', so the unit would run and do nothing on every Workstation"
+# The live session must NOT upgrade: it would download the lot into a tmpfs
+# overlay that is discarded at shutdown. auto/config puts boot=live on the live
+# command line and on nothing else, which is what this condition keys on.
+grep -q '^ConditionKernelCommandLine=!boot=live$' \
+    /usr/lib/systemd/system/sysible-refresh-firstboot.service \
+    || fail "the update unit no longer excludes the live session — booting the ISO would spend its first impression upgrading packages into RAM"
+echo "sysible-verify: OK — first-boot system update shipped, live session excluded."
+
 echo "sysible-verify: OK — kubectl, helm, k9s, tofu, compose and the SLOP prerequisites are all present."

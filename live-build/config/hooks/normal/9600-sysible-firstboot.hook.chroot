@@ -29,6 +29,28 @@ rm -f /etc/ssh/ssh_host_*key /etc/ssh/ssh_host_*key.pub 2>/dev/null || true
 # what killed ISO run #33. These two facts only mean anything together — keys
 # stripped AND something that regenerates them — so both are checked, plus the
 # script they depend on.
+# --- bring the system up to date on first boot ------------------------------
+# "There should be a way for the user to install and update all the tools during
+# installation and not have to do an apt update apt upgrade later. Windows and
+# ubuntu do this."
+#
+# The Workstation is installed by Calamares, which has no debconf boolean to
+# ask with, so /etc/sysible/updates.wanted ships in includes.chroot as a
+# deliberate product decision -- see the comment inside that file. Sysible
+# Server gets the same unit, but its answer comes from the installer's
+# sysible/updates question via preseed.cfg.
+#
+# Enabled the same way as the host-key unit above, and for the same reason:
+# `systemctl enable` is filesystem-only in a build chroot and its failure used
+# to be swallowed, so fall back to writing the wants symlink by hand and verify
+# the EFFECT below rather than the exit status.
+chmod 0755 /usr/lib/sysible/refresh-system 2>/dev/null || true
+systemctl enable sysible-refresh-firstboot.service 2>/dev/null || {
+    mkdir -p /etc/systemd/system/multi-user.target.wants
+    ln -sf /usr/lib/systemd/system/sysible-refresh-firstboot.service \
+        /etc/systemd/system/multi-user.target.wants/sysible-refresh-firstboot.service
+}
+
 _fbfail() { echo "SYSIBLE-FIRSTBOOT FATAL: $1" >&2; exit 1; }
 ls /etc/ssh/ssh_host_*key >/dev/null 2>&1 \
     && _fbfail "SSH host keys are still in the image — every install would share one identity"
@@ -36,4 +58,10 @@ ls /etc/ssh/ssh_host_*key >/dev/null 2>&1 \
     || _fbfail "the first-boot host-key regen unit is not enabled — nothing would create host keys at all"
 [ -x /usr/lib/sysible/regenerate-ssh-host-keys ] \
     || _fbfail "/usr/lib/sysible/regenerate-ssh-host-keys is missing or not executable"
+[ -L /etc/systemd/system/multi-user.target.wants/sysible-refresh-firstboot.service ] \
+    || _fbfail "the first-boot system-update unit is not enabled — the machine would be handed over already behind, which is the thing this was added to stop"
+[ -x /usr/lib/sysible/refresh-system ] \
+    || _fbfail "/usr/lib/sysible/refresh-system is missing or not executable"
+[ -s /etc/sysible/updates.wanted ] \
+    || _fbfail "/etc/sysible/updates.wanted is missing — refresh-system treats its absence as 'do not update', so the unit would run and do nothing on every Workstation"
 echo "sysible-firstboot: stripped baked SSH host keys; first-boot regen enabled and verified"

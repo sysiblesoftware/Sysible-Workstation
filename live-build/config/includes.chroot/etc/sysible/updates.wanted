@@ -1,0 +1,22 @@
+yes
+# WHY THIS FILE IS SHIPPED ON THE WORKSTATION AND NOT ON THE SERVER.
+#
+# /usr/lib/sysible/refresh-system treats this file as the operator's request to
+# bring the machine up to date on its first boot, and treats its ABSENCE as
+# "do not" -- because on Sysible Server the Debian installer asks (question
+# sysible/updates) and preseed.cfg copies the answer here, so a missing file
+# there means the question was skipped, and "the default is not an answer".
+#
+# The Workstation is installed by CALAMARES, which has no equivalent of a
+# debconf boolean question, and adding a custom installer page for one checkbox
+# is not worth the risk to a working installer. So this is a PRODUCT DECISION
+# rather than an unanswered question: a Sysible Workstation updates itself on
+# its first boot, which is what was asked for ("not have to do an apt update
+# apt upgrade later. Windows and ubuntu do this").
+#
+# It does NOT affect the live ISO session: the unit carries
+# ConditionKernelCommandLine=!boot=live, and auto/config puts boot=live on the
+# live session's command line and on nothing else.
+#
+# To opt out on a machine, before its first boot:  rm /etc/sysible/updates.wanted
+# To run it by hand at any time:                   sudo sysible-refresh
