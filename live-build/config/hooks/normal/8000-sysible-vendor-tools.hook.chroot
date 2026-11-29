@@ -105,10 +105,32 @@ if [ "$_https_ok" -ne 1 ]; then
     exit 1
 fi
 
-# Fetch the vendor signing keys into /usr/share/keyrings (matches the .sources
-# that sysible-release installed). Ships with sysible-release.
+# Vendor apt signing keys into /usr/share/keyrings, at the paths the .sources
+# files sysible-release installed name in Signed-By.
+#
+# fetch-third-party-keyrings.sh is the ONE authoritative provisioner: it places
+# docker/kubernetes/microsoft/google-cloud and the rest with fingerprint pinning
+# and fails closed on a key that does not match its pin. Nothing here may re-fetch
+# those keys unpinned — that would replace pinned keyrings with copies trusted on
+# TLS alone and quietly undo the whole defence.
+#
+# NOW FAILS CLOSED, which it did not. This was `if [ -x ... ]; then ...; fi` with
+# no else: a missing or non-executable provisioner was shrugged off and the build
+# carried on to apt-get with whatever keys happened to be lying around. The Server
+# edition has refused to build in that case all along; this one did not, and the
+# difference only came to light on an edition diff. It matters more now that
+# powershell is installed from a signed Microsoft repo rather than a downloaded
+# .deb, because that install's integrity rests entirely on microsoft.gpg being the
+# pinned key this script puts there.
+echo "-- provisioning vendor apt signing keys (pinned) --"
 if [ -x /usr/share/sysible/scripts/fetch-third-party-keyrings.sh ]; then
     /usr/share/sysible/scripts/fetch-third-party-keyrings.sh
+else
+    echo "FATAL: the pinned keyring provisioner" >&2
+    echo "       /usr/share/sysible/scripts/fetch-third-party-keyrings.sh is missing or not" >&2
+    echo "       executable. Refusing to build an image whose vendor repos would be" >&2
+    echo "       unverified." >&2
+    exit 1
 fi
 apt-get update
 
@@ -120,7 +142,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
     docker-ce docker-compose-plugin docker-buildx-plugin \
     kubectl kubeadm kubelet cri-tools kubernetes-cni \
-    google-cloud-cli azure-cli
+    google-cloud-cli azure-cli powershell
 
 # WHY kubeadm, kubelet, cri-tools AND kubernetes-cni, and not kubectl alone.
 #
@@ -298,7 +320,7 @@ sops_ver=$($CURL https://api.github.com/repos/getsops/sops/releases/latest 2>/de
 # PINNED FALLBACK, because the API is the fragile part, not sops.
 # api.github.com allows 60 unauthenticated requests an hour PER IP, and GitHub
 # Actions runners share addresses, so a 403 here is routine rather than
-# exceptional. helm, opentofu and powershell in this same file each pin a
+# exceptional. helm and opentofu in this same file each pin a
 # known-good version for exactly that reason; sops was the only one of the four
 # that did not, so a rate-limit answered with "no published sops release" and
 # killed a nine-minute build (Workstation run #86). The same 403 appears in that
@@ -414,7 +436,7 @@ printf '%s\n' "$SYSIBLE_TIER_B" | while IFS='|' read -r _tb_name _tb_repo _tb_pi
     [ -n "$_tb_name" ] || continue
 
     # The API gives the real latest; the pin is what keeps a 403 from killing
-    # the build, exactly as it does for helm, opentofu, sops and powershell.
+    # the build, exactly as it does for helm, opentofu and sops.
     # api.github.com allows 60 unauthenticated requests an hour PER IP and
     # Actions runners share addresses, so a 403 here is routine.
     _tb_tag=$($CURL "https://api.github.com/repos/${_tb_repo}/releases/latest" 2>/dev/null \
@@ -524,41 +546,53 @@ done
 rm -rf /tmp/uv.tgz /tmp/x-uv
 echo "   uv ok (sha256 verified)"
 
-# PowerShell — Microsoft's official .deb from the PowerShell GitHub releases,
-# which ships BOTH amd64 and arm64 (the Debian prod apt feed is amd64-only, so it
-# would leave arm64 systems without it). apt resolves its runtime deps (libicu,
-# less, locales).
-echo "== powershell (official .deb) =="
-pwsh_ver=$($CURL https://api.github.com/repos/PowerShell/PowerShell/releases/latest 2>/dev/null \
-    | grep -oE '"tag_name": *"v[0-9.]+"' | grep -oE 'v[0-9.]+' | head -1)
-[ -n "$pwsh_ver" ] || pwsh_ver=v7.4.6
-pwsh_num=${pwsh_ver#v}
-pwsh_url="https://github.com/PowerShell/PowerShell/releases/download/${pwsh_ver}/powershell_${pwsh_num}-1.deb_${ARCH}.deb"
-# REQUIRED. linux.html says PowerShell is "baked into the image" and names it
-# three times on the page. The GitHub release ships both amd64 and arm64 (noted
-# above), so neither architecture has an excuse to skip it.
+# --- END OF THE DOWNLOAD-AND-VERIFY SECTION ---------------------------------
+# Everything from the TIER B header above down to this line is lifted out by
+# vendor-dryrun.yml and executed on a runner, which is what makes the dry-run a
+# test of this file rather than of a transcription of it.
 #
-# THIS IS THE ONE BINARY HERE STILL INSTALLED UNVERIFIED, and it is not for want
-# of looking. The release does publish hashes.sha256 -- 23 lines of it -- but it
-# covers the TARBALLS only: there is not one entry mentioning a .deb
-# (vendor-dryrun run #5 fetched it and searched). The .deb is what gets
-# installed, because it is what lets apt resolve libicu, less and locales, and
-# because Microsoft's own prod apt feed is amd64-only, which is why this release
-# is used at all.
+# Treat this line as machine-readable. It replaces an end anchor that was the
+# first line of the PowerShell comment below: reword that comment and the sed
+# range quietly becomes "to end of file", dragging the remainder of the hook
+# into the dry-run. That is exactly what happened.
 #
-# apt verifies REPOSITORY signatures, not a local file handed to it, so
-# `apt-get install /tmp/powershell.deb` checks nothing about provenance.
+# Do not remove it, and keep anything that downloads-then-verifies above it.
+# ----------------------------------------------------------------------------
+# PowerShell — apt installs it from Microsoft's signed repository, up in the
+# apt-get line with azure-cli. Nothing is downloaded here any more.
 #
-# The honest options are to switch to the tarball (verifiable, but then the
-# runtime dependencies become this script's problem) or to pin a hash per
-# architecture the way eza now does. Both are changes to a working install,
-# so it is named here and tracked rather than quietly changed before a build.
-$CURL "$pwsh_url" -o /tmp/powershell.deb \
-    || { echo "ERROR: could not download powershell from $pwsh_url." >&2; exit 1; }
-apt-get install -y --no-install-recommends /tmp/powershell.deb \
-    || { echo "ERROR: powershell .deb failed to install for $ARCH." >&2; exit 1; }
-rm -f /tmp/powershell.deb
-echo "powershell ok ($pwsh_ver $ARCH)"
+# THIS WAS THE LAST UNVERIFIED INSTALL IN THIS FILE, and it was unverified
+# because of a claim in this comment that nobody had tested. The block used to
+# pull powershell_<ver>-1.deb_<arch>.deb from the PowerShell GitHub release and
+# feed it to `apt-get install` from /tmp. No hash was checked, and none could be:
+# that release's hashes.sha256 covers tarballs only, 23 lines with no .deb entry
+# (vendor-dryrun run #5 fetched the file and searched it). The justification
+# written here was that the Debian prod feed was amd64-only, leaving the GitHub
+# .deb as the only way to reach arm64.
+#
+# It is not amd64-only. packages.microsoft.com/debian/12/prod answers 200 for
+# binary-amd64 AND binary-arm64, each publishing a `Package: powershell` stanza
+# at 7.6.10-1.deb, and its dists/bookworm/InRelease carries a good signature from
+# BC528686B50D79E339D3721CEB3E94ADBE1229CF — already the pinned fingerprint for
+# microsoft.gpg in fetch-third-party-keyrings.sh, already the key azure-cli
+# arrives under.
+#
+# A checked-in hash would therefore be the wrong fix. apt checks the repository
+# signature, which is the one thing a loose .deb in /tmp cannot be checked
+# against, and it satisfies libicu/libssl/libgssapi from the alternation in the
+# package's own Depends instead of this script guessing at them. The stale
+# v7.4.6 API fallback goes away with it.
+#
+# The assertion below stays, because an install that moves into an apt line is
+# precisely the kind that stops happening without anyone noticing, and a tool
+# this image advertises must not be able to go missing quietly.
+echo "== powershell (Microsoft signed apt repo) =="
+if ! command -v pwsh >/dev/null 2>&1; then
+    echo "FATAL: pwsh is not installed. The microsoft-prod apt repo did not deliver" >&2
+    echo "       the powershell package for $ARCH." >&2
+    exit 1
+fi
+echo "powershell ok ($ARCH, signature-verified by apt)"
 
 # Magnitude — open-source AI coding agent (Apache-2.0, github.com/magnitudedev/
 # magnitude). Installed globally with npm (nodejs/npm come from the toolkit

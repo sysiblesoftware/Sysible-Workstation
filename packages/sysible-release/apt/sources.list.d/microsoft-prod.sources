@@ -1,0 +1,19 @@
+# Microsoft's Debian 12 "prod" feed, which is where the powershell package lives.
+#
+# This adds a repository, not a new trust root: it is signed by the same key as
+# azure-cli.sources and microsoft-vscode.sources beside it, already fetched and
+# already fingerprint-pinned by fetch-third-party-keyrings.sh. Both facts were
+# checked rather than assumed — this feed's dists/bookworm/InRelease verifies
+# against that key, and a `Package: powershell` stanza is published for amd64 and
+# for arm64.
+#
+# Priority is handled: 99-sysible-vendor-pins already pins origin
+# packages.microsoft.com to 100, so nothing here can shadow a Debian base
+# package, and powershell ships from no other repo, so 100 still makes it the
+# only candidate.
+Types: deb
+URIs: https://packages.microsoft.com/debian/12/prod
+Suites: bookworm
+Components: main
+Architectures: amd64 arm64
+Signed-By: /usr/share/keyrings/microsoft.gpg
