@@ -659,6 +659,13 @@ echo "== sysible-verify: first-boot system update =="
     || fail "sysible-refresh-firstboot.service is not in the image — a freshly installed Workstation would be handed over already behind"
 [ -x /usr/lib/sysible/refresh-system ] \
     || fail "/usr/lib/sysible/refresh-system is missing or not executable — its unit would fail on the first boot"
+# The shared vendor installer, which refresh-system calls to UPDATE the
+# twenty-odd binaries in /usr/local/bin that apt does not own. Asserted here
+# and not only in Server's edition of this file: without it those tools are
+# frozen at whatever the ISO shipped for the life of the install, and the only
+# symptom is a note on a first boot that nobody reads.
+[ -x /usr/lib/sysible/install-vendor-tools ] \
+    || fail "/usr/lib/sysible/install-vendor-tools is missing or not executable — the vendor binaries in /usr/local/bin could never be updated on this machine"
 [ -x /usr/local/bin/sysible-refresh ] \
     || fail "/usr/local/bin/sysible-refresh is missing — there would be no supported way to run an update by hand"
 # The Workstation has no installer question to answer this, so the request ships
