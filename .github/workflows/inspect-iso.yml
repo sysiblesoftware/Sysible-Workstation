@@ -209,19 +209,38 @@ jobs:
           fi
 
           echo "----- the handoff flag the unit waits on -----"
-          flag=$(grep -oE 'ConditionPathExists=\S+' root3/usr/lib/systemd/system/sysible-vendor-refresh.service | cut -d= -f2)
-          note "unit waits on: $flag"
-          case "$flag" in
-            */updates.wanted)
-              note "WRONG   refresh-system deletes updates.wanted on every exit path, so this unit could never run once"
-              bad=1 ;;
-            *) note "OK      not gated on a flag that gets deleted first" ;;
-          esac
-          if grep -q "$(basename "$flag")" root3/usr/lib/sysible/refresh-system; then
-            note "OK      refresh-system writes that same flag"
-          else
-            note "WRONG   nothing writes $flag, so the condition is never satisfied and the refresh silently never runs"
+          # EMPTINESS IS NOT AGREEMENT. The first version of this read the flag out
+          # of the unit and then evaluated it without checking it had found
+          # anything -- so on an image with no such unit, $flag was empty, the
+          # `case` did not match */updates.wanted and said OK, and
+          # `grep -q ""` matched every line of refresh-system and said OK too.
+          # Two of the five checks here passed with nothing to check, in the step
+          # written specifically to catch that class of bug. Run #5 showed it.
+          flag=""
+          if [ -f root3/usr/lib/systemd/system/sysible-vendor-refresh.service ]; then
+            flag=$(grep -oE 'ConditionPathExists=\S+' \
+                     root3/usr/lib/systemd/system/sysible-vendor-refresh.service \
+                   | cut -d= -f2 || true)
+          fi
+          if [ -z "$flag" ]; then
+            note "SKIPPED the flag checks — no ConditionPathExists to read. That is NOT a pass:"
+            note "        a unit with no condition would refresh on every boot regardless of consent."
             bad=1
+          else
+            note "unit waits on: $flag"
+            case "$flag" in
+              */updates.wanted)
+                note "WRONG   refresh-system deletes updates.wanted on every exit path, so this unit could never run once"
+                bad=1 ;;
+              *) note "OK      not gated on a flag that gets deleted first" ;;
+            esac
+            base=$(basename "$flag")
+            if [ -n "$base" ] && grep -q "$base" root3/usr/lib/sysible/refresh-system; then
+              note "OK      refresh-system writes that same flag"
+            else
+              note "WRONG   nothing writes $flag, so the condition is never satisfied and the refresh silently never runs"
+              bad=1
+            fi
           fi
 
           echo
