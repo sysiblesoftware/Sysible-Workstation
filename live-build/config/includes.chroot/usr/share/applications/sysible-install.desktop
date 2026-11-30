@@ -4,13 +4,31 @@ Version=1.0
 Name=Install Sysible Software
 GenericName=Sysible Software Installer
 Comment=Install the Sysible suite — pick any of Controller, Engineering Platform (SLEP) and Connect individually, or SLOP to put all three behind one sign-in
-# Terminal=true means the emulator closes the moment the script exits, taking
-# any error with it. The flag tells install-sysible to hold the window open
-# until it is read; a shell run (the only kind on Sysible Server) does not
+# SYSIBLE_INSTALLER_PAUSE: the terminal closes the moment the script exits,
+# taking any error with it. The flag tells install-sysible to hold the window
+# open until it is read; a shell run (the only kind on Sysible Server) does not
 # set it and just finishes.
-Exec=env SYSIBLE_INSTALLER_PAUSE=1 install-sysible
+#
+# NOT Terminal=true, which is what this was. A Terminal=true launcher does not
+# own the window it opens -- the terminal emulator does -- so this entry showed
+# SysTerm's icon and name in the dock and the app switcher, reported as "there
+# is still no icon for that". The icons were never the problem: they ship at
+# every size and the cache is refreshed at build time.
+#
+# So SysTerm is launched directly and asked to wear this launcher's identity.
+# --app-id sets the program name and class, which is what WM_CLASS on X11 and
+# the xdg-shell app_id on Wayland are built from, and StartupWMClass below
+# matches that -- the same binding install-sysible-workstation.desktop uses for
+# Calamares. GApplication's application_id alone drives NEITHER, which is the
+# trap this looks like it should fall into and does not.
+#
+# The options go BEFORE -e, which takes everything after it as the command.
+# systerm is a hard dependency of sysible-meta, so it is present wherever this
+# file is.
+Exec=env SYSIBLE_INSTALLER_PAUSE=1 systerm --app-id io.sysible.InstallSysible --icon sysible-logo -e install-sysible
 Icon=sysible-logo
-Terminal=true
+Terminal=false
+StartupWMClass=io.sysible.InstallSysible
 Categories=System;Settings;
 Keywords=sysible;install;controller;slep;lep;connect;slop;gateway;suite;fleet;automation;terminal;terraform;ansible;
 StartupNotify=true
