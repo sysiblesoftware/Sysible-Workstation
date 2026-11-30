@@ -34,7 +34,15 @@ After=network-online.target
 [Service]
 Type=oneshot
 TimeoutStartSec=1800
-StandardOutput=journal+console
-StandardError=journal+console
+# JOURNAL ONLY, not +console. The console is the tty a person is logged into
+# once a getty is up, so apt and download output scrolled over a live shell.
+# Everything still reaches the journal, and this script keeps its own log in
+# /var/log/ which sysible-hint points at.
+#
+# This edition's GRUB drop-in already APPENDS to $GRUB_CMDLINE_LINUX_DEFAULT and
+# so keeps Debian's `quiet`; the Server edition replaced the variable and lost
+# it, which is why systemd's own status lines printed over a shell there.
+StandardOutput=journal
+StandardError=journal
 ExecStart=/usr/lib/sysible/install-vendor-tools
 ExecStartPost=/bin/rm -f /etc/sysible/vendor-refresh.wanted
