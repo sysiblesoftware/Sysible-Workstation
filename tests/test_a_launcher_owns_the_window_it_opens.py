@@ -14,6 +14,7 @@ exactly; nothing at runtime reports a mismatch, the icon is just wrong again.
 """
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,50 @@ def test_every_launcher_runs_something_that_exists(name):
     known = {"systerm", "install-sysible", "sysible-os-installer",
              "sysible-tools", "sysible-agent-enroll", "x-terminal-emulator"}
     assert prog in known, f"{name} runs {prog!r}, which this test does not know ships"
+
+
+# --- the build-time verifier and this launcher must agree --------------------
+
+VERIFY = ROOT / "live-build/config/hooks/normal/9500-sysible-verify.hook.chroot"
+
+
+def test_the_build_verifier_accepts_the_launcher_we_actually_ship():
+    """Run 9500's OWN rule against the shipped Exec, rather than restating it.
+
+    This exists because the two disagreed and only the slow check noticed.
+    9500 pins the launcher's Exec shape; the SysTerm change rewrote that Exec;
+    the tests added with it asserted the .desktop's shape and knew nothing about
+    9500. Everything was green here and the ISO died 17 minutes in with
+
+        SYSIBLE-VERIFY FATAL: sysible-install.desktop should start the menu
+
+    A Python restatement of the rule would have had the same blind spot, so the
+    rule is extracted and executed."""
+    text = VERIFY.read_text()
+    start = text.index("_cmd=$_e")
+    end = text.index("not '$_e'\"", start)
+    rule = text[start:text.index("\n", end) + 1]
+
+    exec_line = _entry("sysible-install.desktop")["Exec"]
+    script = 'fail() { echo "$1" >&2; exit 1; }\n_e="$1"\n' + rule + '\nexit 0\n'
+    r = subprocess.run(["sh", "-c", script, "_", exec_line],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, (
+        "9500 would fail the build on the launcher this edition ships.\n"
+        f"  Exec: {exec_line}\n  says: {r.stderr.strip()}")
+
+
+def test_the_verifier_still_rejects_something_that_is_not_the_installer():
+    """The rule must not have been widened into uselessness while being taught
+    the new shape -- a launcher that runs anything else has to still fail."""
+    text = VERIFY.read_text()
+    start = text.index("_cmd=$_e")
+    end = text.index("not '$_e'\"", start)
+    rule = text[start:text.index("\n", end) + 1]
+    script = 'fail() { echo "$1" >&2; exit 1; }\n_e="$1"\n' + rule + '\nexit 0\n'
+    for bad in ("env FOO=1 systerm --app-id x -e rm",
+                "systerm --app-id x",
+                "bash -c install-sysible",
+                "install-sysible --uninstall"):
+        r = subprocess.run(["sh", "-c", script, "_", bad], capture_output=True, text=True)
+        assert r.returncode != 0, f"9500 accepts a launcher it should reject: {bad!r}"

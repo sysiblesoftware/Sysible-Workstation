@@ -374,8 +374,35 @@ while :; do
     [ "$_cmd" != "$_w" ] || break     # one word left and it is an assignment: no command
     _cmd=${_cmd#* }
 done
-[ "$_cmd" = "install-sysible" ] \
-    || fail "sysible-install.desktop should start the menu (Exec=[env VAR=VALUE ...] install-sysible), not '$_e'"
+# TWO SHAPES ARE ACCEPTED, and nothing else.
+#
+#   install-sysible                      a Terminal=true launcher: the terminal
+#                                        emulator owns the window
+#   systerm [options] -e install-sysible SysTerm opened directly and lent this
+#                                        launcher's identity
+#
+# The second exists because a Terminal=true launcher does NOT own the window it
+# opens -- the emulator does -- so the entry showed SysTerm's icon and name in
+# the dock, reported as "there is still no icon for that". SysTerm takes
+# --app-id/--icon (0.3.1) so the window announces itself as the installer, with
+# StartupWMClass bound to the same id.
+#
+# The second pattern still pins what matters: install-sysible must be the LAST
+# word, because -e takes everything after it as the command. Anything else --
+# a different program, a shell wrapper, an option tacked on after the command --
+# is still rejected.
+#
+# THIS CHECK FOUND THE CHANGE AND FAILED THE BUILD, 17 minutes in, which is the
+# check working. What did not work was the test suite: the launcher tests added
+# alongside that change assert the .desktop's own shape and knew nothing about
+# this rule, so two checks disagreed and only the slow one noticed.
+_ok=0
+case "$_cmd" in
+    install-sysible)                 _ok=1 ;;
+    "systerm "*" -e install-sysible") _ok=1 ;;
+esac
+[ "$_ok" -eq 1 ] \
+    || fail "sysible-install.desktop must start the menu -- Exec=[env VAR=VALUE ...] install-sysible, or [env ...] systerm [options] -e install-sysible -- not '$_e'"
 # ...and nothing in it may pick a product. The whole point of the one launcher is
 # that the operator chooses from the menu; a product named anywhere in the Exec —
 # command, argument or environment — is the three-launcher drift coming back.
