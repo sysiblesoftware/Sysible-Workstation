@@ -308,8 +308,19 @@ chmod 0755 /usr/lib/sysible/apply-login-background /usr/lib/sysible/branding-gua
 systemctl enable sysible-branding-guard.service 2>/dev/null || true
 
 # GDM greeter branding via the gdm dconf profile. Two things here:
-#  * background — harmless belt-and-suspenders (the gresource rebuild above is
-#    what actually paints the greeter background on Debian).
+#  * background — the fallback, for a machine where brand-greeter declined to
+#    rebuild the resource (no gresource binary, or --revert). What actually
+#    paints the greeter on Debian is the #lockDialogGroup rule inside
+#    gnome-shell-theme.gresource, which brand-greeter writes just above with
+#    sysible-login.png baked in. Both now resolve to the SAME art: that PNG is
+#    generated from the wallpaper this image defaults the desktop to, so the
+#    login screen and the desktop are one picture instead of two pieces from the
+#    same family. It used to be separate, sparser art, and the two visibly
+#    disagreed. tests/test_the_lock_and_login_screens_show_the_wallpaper.py is
+#    what stops them drifting apart again.
+#    color-scheme is set here too, because the greeter has its own dconf and
+#    would otherwise read picture-uri (the light key) while the desktop default
+#    is dark — the one difference that would put them back out of step.
 #  * logo — remove Debian's "debian 12" watermark from the bottom of the login
 #    screen. Pointing the key at a real (transparent) file is far more reliable
 #    than logo='' (which some GDM builds treat as "unset → fall back"): GDM draws
@@ -323,6 +334,7 @@ cat > /etc/dconf/db/gdm.d/95-sysible-login <<'DCONF'
 picture-uri='file:///usr/share/backgrounds/sysible/sysible-login.png'
 picture-uri-dark='file:///usr/share/backgrounds/sysible/sysible-login.png'
 picture-options='zoom'
+color-scheme='prefer-dark'
 
 [org/gnome/login-screen]
 logo='/usr/share/pixmaps/sysible-login-logo.png'

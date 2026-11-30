@@ -1,3 +1,25 @@
+sysible-desktop-gnome (0.1.9) sysible; urgency=medium
+
+  * new extension sysible-lockscreen@sysible.com, so the lock screen looks like
+    the wallpaper it is already showing. gnome-shell 43 builds the unlock
+    dialog's background from org.gnome.desktop.background -- the right image
+    already -- and then blurs it at sigma 60 and dims it to 0.55. A 60-pixel
+    blur erases line art, and line art is what these wallpapers are: applying
+    the shell's real treatment to the shipped files puts every dark style at a
+    mean luminance of 7-15 out of 255 with a detail spread of 1.5-2.6, against
+    11.7 unblurred, and flattens the light styles to a grey field at 2.5. At
+    sigma 60 nothing is recognisable, which is what was reported.
+  * brightness alone does not fix it: at blur 60 and brightness 1.0 the spread
+    is still 2.6, a lighter flat field. The blur is what destroys the linework,
+    so the extension lowers the blur (sigma 10, brightness 0.95), measured at a
+    spread of 5.1 with the clock still legible.
+  * it is an extension and not a gnome-shell-theme.gresource change on purpose:
+    that file sits in the boot-to-greeter path, where a bad rebuild wedges the
+    greeter on some GPUs. An extension runs after login and, if disabled, just
+    leaves the stock blur.
+
+ -- Sysible <packages@sysible.com>  Mon, 30 Nov 2026 22:33:39 +0000
+
 sysible-desktop-gnome (0.1.8) sysible; urgency=medium
 
   * state disable-user-extensions=false in the dconf system default. GNOME Shell

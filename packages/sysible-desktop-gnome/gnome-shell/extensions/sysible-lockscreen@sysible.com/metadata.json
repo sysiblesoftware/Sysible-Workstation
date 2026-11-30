@@ -1,0 +1,8 @@
+{
+  "uuid": "sysible-lockscreen@sysible.com",
+  "name": "Sysible Lock Screen",
+  "description": "Lets the lock screen actually show the wallpaper. GNOME blurs the unlock dialog's background at sigma 60 and dims it to 0.55, which flattens the Sysible wallpapers to a featureless field; this lowers the blur so the chosen wallpaper is recognisable behind the clock.",
+  "shell-version": ["43", "44"],
+  "url": "https://sysible.com",
+  "version": 1
+}

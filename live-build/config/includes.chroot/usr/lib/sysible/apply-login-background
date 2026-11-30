@@ -11,11 +11,20 @@
 # background on a given machine, the failure is cosmetic (stock GNOME dark greeter),
 # never a black screen.
 #
-# The greeter logo removal + background hint now live entirely in the gdm dconf
-# profile (/etc/dconf/db/gdm.d/95-sysible-login, applied with `dconf update`), which
-# is the supported, boot-safe path. This script remains as a stable entry point for
-# the branding guard and simply re-asserts that dconf state; it never touches the
-# gresource.
+# WHAT THIS SCRIPT DOES, AND WHAT IT NO LONGER DESCRIBES. It re-asserts the gdm
+# dconf state (the logo removal and the background fallback) and never touches the
+# gresource itself. That part is still true.
+#
+# What was stale here for long enough to mislead: this comment used to say the
+# background "now lives entirely in the gdm dconf profile", as though nothing
+# rebuilt the resource any more. That was true only between 547444b and the
+# reinstatement of brand-greeter. A greeter branded by dconf alone came out stock
+# for two months, which is why brand-greeter came back -- as a safer
+# implementation that compiles to a temporary target, validates it, and keeps a
+# backup of the stock resource. It runs from hook 9000 at build time, and
+# 9500-sysible-verify FAILS the build if sysible-login.png is not in the compiled
+# resource. So on a current image the gresource is what paints the greeter and
+# this dconf state is the fallback behind it.
 set -e
 command -v dconf >/dev/null 2>&1 && dconf update 2>/dev/null || true
 

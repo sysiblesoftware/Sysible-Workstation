@@ -25,4 +25,4 @@
 # buys is that a fresh install, and any new user, starts with extensions on.
 [org/gnome/shell]
 disable-user-extensions=false
-enabled-extensions=['ding@rastersoft.com', 'dash-to-dock@micxgx.gmail.com', 'workspace-indicator@gnome-shell-extensions.gcampax.github.com', 'sysible-sysmonitor@sysible.com']
+enabled-extensions=['ding@rastersoft.com', 'dash-to-dock@micxgx.gmail.com', 'workspace-indicator@gnome-shell-extensions.gcampax.github.com', 'sysible-sysmonitor@sysible.com', 'sysible-lockscreen@sysible.com']
