@@ -1,0 +1,83 @@
+#!/bin/sh
+# Calamares: upgrade the system DURING the install, not after the first login.
+#
+# Asked for as "There should be a way for the user to install and update all the
+# tools during installation and not have to do an apt update apt upgrade later.
+# Windows and ubuntu do this", and again as "The update during install is
+# available in raspbian, ubuntu, and other distros. It should be available here."
+#
+# WHY THIS EDITION NEEDED ITS OWN. Server installs with debian-installer and
+# asks the operator (question sysible/updates in sysible-ask-tools), then sets
+# d-i's own pkgsel/upgrade. Workstation has no includes.binary at all -- no
+# preseed, no asker, no debconf templates -- because it installs with Calamares.
+# So the question had never existed here, which is why a Workstation reported
+# "I wasn't prompted" and why /var/log/sysible-ask-tools.log is absent on it.
+# One feature, two installers, two implementations.
+#
+# WHY shellprocess AND NOT THE packages MODULE. Calamares' packages module has
+# update_db/update_system and would do this natively, and it is an EXEC module:
+# if apt fails -- unreachable mirror, a package that will not configure -- the
+# module fails and the whole install fails with it, leaving a half-written
+# target. An upgrade is a convenience; it must not be able to cost somebody
+# their installation. This job ends in `exit 0` on every path, so the worst case
+# is a machine that installs correctly and is not yet current, which is exactly
+# where it would have been anyway.
+#
+# It writes /var/log/sysible-install-upgrade.log in the TARGET so the result is
+# inspectable afterwards instead of vanishing with the installer's console.
+set -e
+CAL=/etc/calamares
+[ -f "$CAL/settings.conf" ] || exit 0   # calamares-settings not installed
+
+# 1) The job itself, run in the target chroot.
+cat > "$CAL/modules/shellprocess@updates.conf" <<'YAML'
+---
+dontChroot: false
+timeout: 3600
+script:
+  - |
+    L=/var/log/sysible-install-upgrade.log
+    : > "$L" 2>/dev/null || L=/dev/null
+    echo "== Sysible: upgrading during the install ==" >> "$L"
+    if ! apt-get update >> "$L" 2>&1; then
+        echo "apt-get update failed — leaving the system as installed." >> "$L"
+        exit 0
+    fi
+    DEBIAN_FRONTEND=noninteractive apt-get -y \
+        -o Dpkg::Options::=--force-confold \
+        -o Dpkg::Options::=--force-confdef \
+        dist-upgrade >> "$L" 2>&1 \
+      || echo "dist-upgrade did not complete — the system is installed and usable." >> "$L"
+    apt-get -y autoremove >> "$L" 2>&1 || true
+    apt-get clean >> "$L" 2>&1 || true
+    echo "== done ==" >> "$L"
+    exit 0
+YAML
+
+# 2) Wire it into the exec sequence after the SECOND '- users' line (the first is
+#    the interactive users *page*), the same anchor and the same reasoning as
+#    9200-sysible-calamares-removeuser: by then the target is unpacked and its
+#    apt sources are in place. Indentation is copied from the matched line so the
+#    YAML list stays valid.
+if ! grep -q 'shellprocess@updates' "$CAL/settings.conf"; then
+    awk '
+      /^[[:space:]]*-[[:space:]]*users[[:space:]]*$/ {
+        n++
+        if (n == 2) {
+          match($0, /^[[:space:]]*/); ind = substr($0, 1, RLENGTH)
+          print
+          print ind "- shellprocess@updates"
+          next
+        }
+      }
+      { print }
+    ' "$CAL/settings.conf" > "$CAL/settings.conf.new"
+    mv "$CAL/settings.conf.new" "$CAL/settings.conf"
+fi
+
+# Fail the build loudly if the wiring did not take (upstream settings.conf format
+# drift) — a red build beats shipping an installer that quietly never upgrades.
+grep -q 'shellprocess@updates' "$CAL/settings.conf" \
+    || { echo "E: could not wire the updates job into calamares settings.conf" >&2; exit 1; }
+
+echo "sysible: calamares update-during-install job wired after users."

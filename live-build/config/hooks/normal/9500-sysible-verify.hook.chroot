@@ -791,6 +791,18 @@ for _h in /etc/dhcp/dhclient-enter-hooks.d/sysible-dns /etc/dhcp/dhclient-exit-h
         *[!a-zA-Z0-9_-]*) fail "$_h has a character run-parts will not select — the hook would never run" ;;
     esac
 done
+# THE INSTALLER MUST UPGRADE, and a job written to disk but never referenced is
+# an installer that silently never upgrades -- indistinguishable from before the
+# feature existed. Guarded on calamares being present at all, since the hook that
+# writes this exits cleanly when calamares-settings is not installed.
+if [ -f /etc/calamares/settings.conf ]; then
+    [ -f /etc/calamares/modules/shellprocess@updates.conf ] \
+        || fail "the update-during-install job is missing — a fresh install would come up out of date"
+    grep -q 'shellprocess@updates' /etc/calamares/settings.conf \
+        || fail "the update-during-install job exists but is not in the exec sequence, so it never runs"
+    echo "sysible-verify: OK — the installer upgrades the system during the install."
+fi
+
 echo "sysible-verify: OK — the DNS guard, both its entry points (dhclient and NetworkManager) and dig are all present."
 
 echo "sysible-verify: OK — kubectl, helm, k9s, tofu, compose and the SLOP prerequisites are all present."
