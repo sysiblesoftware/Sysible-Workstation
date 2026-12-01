@@ -234,9 +234,37 @@ def splash(W, H):
 # the one people recognise as the company logo, and Calamares' welcome page is
 # light grey -- so the lockup is carried on its own dark plate, the same
 # #0a0d13 the site bar uses, instead of being recoloured to navy.
-SES_INK   = (233, 240, 247)      # site --text, dark theme  #e9f0f7
-SES_MUTED = (147, 161, 184)      # site --muted, dark theme #93a1b8
-SES_PLATE = (10, 13, 19)         # site --bg, dark theme    #0a0d13
+# WHICH THEME'S INK, and why it changed. The site serves both: #e9f0f7 on dark,
+# #131c30 on light. The lockup first went on the dark sidebar, so it was drawn in
+# the dark-theme ink -- and the question that came back was "why is SES blue, it's
+# not that on the site", because the LIGHT-theme navy had been used by mistake on
+# a dark bar. Now the lockup lives on the welcome HERO, which is light grey, so
+# the light-theme ink is the correct one and the dark-theme ink would vanish.
+# Both facts are the same rule: the ink follows the surface.
+SES_INK   = (19, 28, 48)         # site --text, light theme  #131c30
+SES_MUTED = (83, 98, 126)        # site --muted, light theme #53627e
+
+# THE CALAMARES IMAGE SLOTS DO NOT PRESERVE ASPECT, so a canvas has to match the
+# slot it goes in. Measured off a boot of Workstation ISO #96, then re-measured
+# at 10x when the first numbers did not add up:
+#
+#   the 400x74 lockup (5.41:1) was drawn into roughly 72x54 (1.33:1) in the
+#   SIDEBAR -- about a 4x horizontal squash. "SES" came out tall and narrow, the
+#   2x27 accent rule came out 54px tall, and the two text lines were flung apart.
+#   Reported as "it looks horrible", twice, and it was.
+#
+# A 6.4:1 company lockup has no good outcome in that slot: squashed it is the
+# wrong shape, and letterboxed to the right shape it is a third of the slot tall.
+# So the two marks swap places -- the square product mark takes the sidebar,
+# where being square costs almost nothing, and the lockup takes the welcome
+# HERO, measured at 189x190, which is the only slot with room for it.
+#
+# The hero is letterboxed to its own aspect for the same reason: if that slot
+# preserves aspect the padding is harmless, and if it stretches like the sidebar
+# the padding is what saves the letterforms. Safe either way, which matters
+# because nothing here can test Calamares.
+SES_HERO_ASPECT = 189 / 190
+SIDEBAR_SLOT_ASPECT = 72 / 54
 
 
 def _sora_weight(size, name):
@@ -259,34 +287,58 @@ def _tracked(draw, text, font, x, baseline, fill, tracking):
     return total - tracking if text else 0.0
 
 
-def ses_lockup(plate_w, inner_frac=0.78, plate=True):
-    """The SES lockup, `plate_w` px wide.
+def letterboxed_mark(canvas_w, aspect, pad=0.06):
+    """The product mark centred in a canvas of `aspect`, so a slot that stretches
+    its image cannot stretch the mark.
 
-    plate=True draws it on the site's dark #0a0d13 rounded plate, for use over a
-    light surface. plate=False draws the ink alone on transparency, which is what
-    the installer's sidebar wants: that bar is already #0d1117, so the site's
-    dark-theme ink sits on it directly and a plate would just be a darker box
-    floating on a dark bar.
+    The sidebar squashes whatever it is given into roughly 72x54. A square mark
+    survives that far better than a 6.4:1 lockup did, but it still comes out a
+    third wider than it should be -- a rounded square drawn as a rounded
+    rectangle. Padding the canvas out to the slot's own shape makes the stretch
+    land on empty space instead of on the artwork.
     """
-    inner = plate_w * (inner_frac if plate else 0.94)
-    s = inner / 206.0                       # the SVG's design width
-    pad = plate_w * (0.085 if plate else 0.02)
-    plate_h = int(round(32 * s + 2 * pad))
-    img = Image.new("RGBA", (plate_w, plate_h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    if plate:
-        d.rounded_rectangle([0, 0, plate_w - 1, plate_h - 1],
-                            radius=int(plate_h * 0.22), fill=SES_PLATE + (255,))
-    ox, oy = (plate_w - inner) / 2.0, pad
+    canvas_h = int(round(canvas_w / aspect))
+    img = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    side = int(round(min(canvas_w, canvas_h) * (1 - 2 * pad)))
+    art = _svg_png(MARK, side)
+    img.alpha_composite(art, ((canvas_w - side) // 2, (canvas_h - side) // 2))
+    return img
+
+
+def ses_lockup(canvas_w, fill=0.94):
+    """The SES lockup, letterboxed into a canvas at the welcome hero's aspect.
+
+    `canvas_w` is the canvas width; the height follows SES_HERO_ASPECT. The
+    lockup is drawn at `fill` of the width and centred, so the canvas edges --
+    not the lockup -- are what the slot stretches to its box.
+
+    Drawn with the repository's own Sora.ttf rather than rasterised from
+    sysible-website/branding/ses-lockup.svg: that file sets
+    font-family="Sora, system-ui, ..." and fill="currentColor", needing Sora
+    resolvable as a SYSTEM font and a colour from outside the file, neither of
+    which holds here -- it would silently fall back to another face. Geometry is
+    taken from the site's own top bar: 23px/800 "SES", a 2x27 accent rule at
+    x=48, 12px/700 "SYSIBLE" over 9px/600 "ENTERPRISE SOFTWARE" at 1.7 tracking,
+    on a 206x32 field. Ink is the site's DARK-theme colours, because the sidebar
+    is dark and so is the hero's tile; the light theme's navy #131c30 would be
+    invisible on either.
+    """
+    canvas_h = int(round(canvas_w / SES_HERO_ASPECT))
+    img = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    inner = canvas_w * fill
+    s = inner / 206.0                       # the lockup's design width
+    art_h = int(round(32 * s))
+    art = Image.new("RGBA", (int(round(inner)), art_h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(art)
     _tracked(d, "SES", _sora_weight(int(round(23 * s)), "ExtraBold"),
-             ox, oy + 23 * s, SES_INK, -1 * s)
-    d.rounded_rectangle([ox + 48 * s, oy + 2.5 * s,
-                         ox + 50 * s, oy + 29.5 * s],
+             0, 23 * s, SES_INK, -1 * s)
+    d.rounded_rectangle([48 * s, 2.5 * s, 50 * s, 29.5 * s],
                         radius=max(1, int(round(1 * s))), fill=GREEN + (255,))
     _tracked(d, "SYSIBLE", _sora_weight(int(round(12 * s)), "Bold"),
-             ox + 60 * s, oy + 14 * s, SES_INK, 0.4 * s)
+             60 * s, 14 * s, SES_INK, 0.4 * s)
     _tracked(d, "ENTERPRISE SOFTWARE", _sora_weight(int(round(9 * s)), "SemiBold"),
-             ox + 60 * s, oy + 26 * s, SES_MUTED, 1.7 * s)
+             60 * s, 26 * s, SES_MUTED, 1.7 * s)
+    img.alpha_composite(art, ((canvas_w - art.width) // 2, (canvas_h - art_h) // 2))
     return img
 
 
@@ -401,14 +453,11 @@ def build():
     # read soft/upscaled on HiDPI panels.
     A[C("usr/share/plymouth/themes/sysible/logo.png")] = vlockup(720, 640, FG_DARK)
     A[C("etc/calamares/branding/sysible/sysible-logo.png")] = centred_mark(96, 104, pad=0.02)
-    # Calamares SIDEBAR (productLogo): the SES COMPANY lockup, drawn without a
-    # plate because the sidebar is already #0d1117 -- the site's dark-theme ink
-    # belongs on a dark bar, which is the whole reason it reads there. 2x so it
-    # stays sharp whether Calamares widens the bar to fit it or scales it down.
-    A[C("etc/calamares/branding/sysible/ses-lockup.png")] = ses_lockup(400, plate=False)
-    # Calamares HERO (productWelcome): the Sysible Workstation mark. The hero is
-    # the product's own space -- the company signs the sidebar.
-    A[C("etc/calamares/branding/sysible/sysible-welcome.png")] = centred_mark(240, 260, pad=0.04)
+    # Calamares WELCOME HERO (productWelcome): the SES COMPANY lockup. The hero
+    # is the only slot wide enough for a 6.4:1 mark -- see the note on
+    # SES_HERO_ASPECT for what the sidebar did to it. 4x the measured 189px for
+    # a crisp downscale.
+    A[C("etc/calamares/branding/sysible/ses-lockup.png")] = ses_lockup(756)
     # The slideshow mark, used by show.qml.
     A[C("etc/calamares/branding/sysible/mark.png")] = centred_mark(440, 476, pad=0.04)
     # Login / GDM / polkit avatar (.face) — the mark on the dark field, shown in a
@@ -425,6 +474,10 @@ def build():
     # window icon has to be square, so this slot keeps the square mark while the
     # welcome page carries the wide SES lockup.
     A[C("etc/calamares/branding/sysible/install-logo.png")] = centred_mark(512, 512, pad=0.04)
+    # The SIDEBAR mark: the same product mark, letterboxed to the sidebar's
+    # measured 72x54 so that slot's stretch lands on padding, not on the tile.
+    A[C("etc/calamares/branding/sysible/sidebar-mark.png")] = \
+        letterboxed_mark(720, SIDEBAR_SLOT_ASPECT)
     # The SysTerm/install DOCK icons themselves are the approved art and are not
     # regenerated here (they derive from their own SVGs, not the brand mark).
     # Pixmaps (app + README + system).

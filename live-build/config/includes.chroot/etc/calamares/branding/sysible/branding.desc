@@ -24,20 +24,20 @@ strings:
     donateUrl:           https://sysible.com/
 
 images:
-    # productLogo is the SIDEBAR -- the dark vertical bar down the left of every
-    # page. That bar is #0d1117, which is the surface the SES lockup is drawn for:
-    # its ink is the site's dark-theme #e9f0f7, so it sits on the bar directly,
-    # with no plate. The company signs the chrome.
-    productLogo:         "ses-lockup.png"
-    # productIcon is the WINDOW and taskbar icon, which has to be square -- a
-    # 206x32 lockup there is letterboxed into a sliver by every desktop that draws
-    # it. So this slot carries the square Sysible Workstation mark.
+    # THE TWO MARKS SWAP PLACES, because of what the slots do to them.
+    #
+    # productLogo is the SIDEBAR. Measured on a boot of ISO #96: that slot does
+    # not preserve aspect -- it squashed the 5.41:1 company lockup into roughly
+    # 72x54, compressing the letters about 4x. A SQUARE mark barely notices the
+    # same treatment, so the sidebar carries the Sysible Workstation mark.
+    productLogo:         "sidebar-mark.png"
+    # productIcon is the window and taskbar icon and must be square too.
     productIcon:         "install-logo.png"
-    # productWelcome is the HERO on the welcome page: the Sysible Workstation
-    # mark, the product's own space. This was briefly the other way round -- the
-    # lockup in the hero and the mark in the bar -- which is backwards: the page
-    # is about the product, the chrome is about the company.
-    productWelcome:      "sysible-welcome.png"
+    # productWelcome is the HERO, measured at 189x190 -- the only slot with room
+    # for the 6.4:1 SES company lockup. The asset is letterboxed to the hero's
+    # own aspect so that it survives whether or not this slot stretches as the
+    # sidebar does.
+    productWelcome:      "ses-lockup.png"
 
 slideshow:               "show.qml"
 slideshowAPI:            2
