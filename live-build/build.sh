@@ -46,17 +46,17 @@ cp "$ROOT"/dist/*.deb config/packages.chroot/ 2>/dev/null || true
 # decoration: its own text promises that "leaving them unticked installs
 # nothing".
 #
-# This was already true of sysible-obsidian-installer, whose first-boot service
-# then downloaded and installed a proprietary application on every Workstation
-# nobody asked for. The platform-app markers would have done the same, installing
-# the entire Sysible platform on first boot whether or not it was chosen.
+# This is true of sysible-obsidian-installer, whose first-boot service would
+# otherwise download and install a proprietary application on every Workstation
+# nobody asked for. It reaches a machine the one way that records a CHOICE:
+# ticked on the netinstall page, installed from the apt repo at setup time.
 #
-# They reach a machine the one way that records a CHOICE: ticked on the
-# netinstall page, installed from the apt repo at setup time, pulling
-# sysible-platform-installer in with them.
-for _optin in sysible-obsidian-installer \
-              sysible-platform-installer \
-              sysible-app-slop sysible-app-controller sysible-app-slep sysible-app-connect; do
+# The sysible-app-* platform markers used to be held out here too. They are gone
+# entirely now -- see the note at the top of netinstall-optional-apps.yaml: their
+# first-boot service could never finish inside its 150s greeter gate once the ISO
+# stopped carrying the container images, so the platform is installed by
+# `sudo install-sysible` instead.
+for _optin in sysible-obsidian-installer; do
     rm -f config/packages.chroot/"${_optin}"_*.deb
 done
 

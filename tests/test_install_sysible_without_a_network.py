@@ -367,13 +367,29 @@ _APPS_UNITS = [
 ]
 
 
-def test_this_repo_ships_a_first_boot_apps_unit():
-    assert _APPS_UNITS, (
-        "no first-boot unit runs the apps the operator ticked in the installer, "
-        "so ticking one does nothing at all"
+def test_this_repo_ships_no_first_boot_apps_unit():
+    """Inverted deliberately. There WAS such a unit, and it was unusable.
+
+    sysible-platform-installer.service ran install-sysible on the first boot,
+    ordered Before=display-manager.service with TimeoutStartSec=150. Once the ISO
+    stopped carrying the container images, that boot had to clone the platform
+    and build nine containers -- which does not fit in 150 seconds. systemd killed
+    it, the greeter appeared, and the next boot retried under the same cap, so the
+    installer's tick was recorded and never honoured. Reported from a real boot.
+
+    The platform is installed by `sudo install-sysible` now: interactive, visible,
+    re-runnable, and not racing a login screen. A first-boot unit reappearing here
+    means that dead end is back."""
+    assert not _APPS_UNITS, (
+        f"a first-boot apps unit is back ({[u.name for u in _APPS_UNITS]}). Installing "
+        "the platform from a boot-time unit cannot work on this image -- there are no "
+        "container images to load, so it has to clone and build, and a greeter gate "
+        "cannot wait that long."
     )
 
 
+@pytest.mark.skipif(not _APPS_UNITS, reason="no first-boot apps unit ships "
+                    "any more -- see test_this_repo_ships_no_first_boot_apps_unit")
 @pytest.mark.parametrize("unit", _APPS_UNITS, ids=lambda p: p.name)
 def test_the_apps_unit_does_not_require_the_network(unit):
     """Wants= is an optimisation; Requires= would block the airgapped install."""

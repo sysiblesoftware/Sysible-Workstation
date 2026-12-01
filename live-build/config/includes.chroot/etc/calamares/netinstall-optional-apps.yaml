@@ -5,76 +5,28 @@
 # install continues normally. Each package name below resolves against a vendor
 # apt repository that sysible-release has already configured, so `apt install`
 # Just Works without Sysible re-hosting any binaries.
-# TWO GROUPS, NOT ONE. These used to be four ticks under a single "Sysible
-# platform apps" parent, and Calamares' parent checkbox selects every child --
-# which here meant the gateway stack AND three standalone copies of the very
-# same apps. That is not installable: the gateway runs them under
-# container_name sysible-controller / sysible-slep / sysible-connect, the same
-# names a standalone install uses, so the second one collides on the name and
-# on the port. Reported as "if I click the top it checks everything but it
-# doesn't make sense to install everything".
+# NO SYSIBLE PLATFORM APPS HERE, and the reason is a bug this page could not fix.
 #
-# Split in two, ticking a parent means something in both: the first is the
-# platform, the second is all three standalones. They are ALTERNATIVES -- pick
-# from one or the other, not both.
-- name: "Sysible platform (recommended)"
-  description: >
-    The whole platform behind the SLOP gateway: Controller, SLEP and Connect
-    reached through one front door on one origin, addressed by path
-    (/controller/, /slep/, /connect/), with one sign-in covering all three.
-    Nothing here is bundled in the ISO -- cloning the repositories and building
-    the containers needs a network, so ticking this records the choice and the
-    first networked boot does the work. This is an alternative to the standalone
-    apps below, not an addition to them.
-  hidden: false
-  selected: false
-  critical: false
-  expanded: true
-  subgroups:
-    - name: "SLOP gateway + Controller + SLEP + Connect"
-      description: >
-        One address, one login, all three apps behind it. If you want the
-        platform, this is the only box you need.
-      selected: false
-      critical: false
-      packages:
-        - sysible-app-slop
-
-- name: "Sysible standalone apps"
-  description: >
-    The same three apps, each on its own address, with no gateway in front and
-    no shared sign-in. Tick this group for all three, or expand it and take
-    just the ones you want. Do not combine these with the platform above: they
-    are the same containers under the same names, so the two cannot run on one
-    machine.
-  hidden: false
-  selected: false
-  critical: false
-  expanded: true
-  subgroups:
-    - name: "Sysible Controller"
-      description: >
-        Sysible Controller CE alone, on its own listener. Its API is on port
-        9000 and its web console on 8800.
-      selected: false
-      critical: false
-      packages:
-        - sysible-app-controller
-    - name: "Sysible SLEP"
-      description: >
-        The Sysible Linux Engineering Platform alone, on its own listener.
-      selected: false
-      critical: false
-      packages:
-        - sysible-app-slep
-    - name: "Sysible Connect"
-      description: >
-        Sysible Connect alone, on its own listener.
-      selected: false
-      critical: false
-      packages:
-        - sysible-app-connect
-
+# This used to offer the SLOP gateway and the three standalone apps. Ticking one
+# installed a marker package, and sysible-platform-installer.service ran
+# install-sysible on the first boot -- gating the greeter, with
+# TimeoutStartSec=150.
+#
+# Since the ISO stopped carrying the container images (iso.yml FAILS the build if
+# a platform payload reappears), that first boot has to clone the platform from
+# GitHub and build nine containers from Docker Hub. That cannot happen in 150
+# seconds. systemd killed it, the greeter appeared, and the next boot retried
+# under the same cap -- so the choice made here was recorded and then never
+# honoured, on any networked host, ever. Reported as "if I choose slop on the
+# install then what is the point of having a sysible-install command? I still
+# have to install everything."
+#
+# An installer page must not promise what the machine cannot deliver. The
+# platform is installed by `sudo install-sysible`, which is interactive, shows
+# progress, and can be re-run. That is now the only way it is offered.
+#
+# What remains below is genuinely installable here: single apt packages from
+# vendor repositories that sysible-release has already configured.
 - name: "Optional apps (installed from the official vendor)"
   description: >
     Proprietary or source-available tools Sysible can't bundle in the ISO for
