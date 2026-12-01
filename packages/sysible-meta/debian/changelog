@@ -1,3 +1,10 @@
+sysible-meta (0.1.7) sysible; urgency=medium
+
+  * depend on the edition-named packages, so an upgrade actually moves a
+    host onto them and off the shared names
+
+ -- Sysible <maintainers@sysible.com>  Mon, 01 Dec 2026 03:00:00 +0000
+
 sysible-meta (0.1.6) sysible; urgency=medium
 
   * guest integration: add spice-vdagent and qemu-guest-agent to Recommends. The

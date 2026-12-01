@@ -1,4 +1,4 @@
-Source: sysible-artwork
+Source: sysible-workstation-artwork
 Section: x11
 Priority: optional
 Maintainer: Sysible <maintainers@sysible.com>
@@ -7,8 +7,11 @@ Standards-Version: 4.6.2
 Homepage: https://sysible.com
 Rules-Requires-Root: no
 
-Package: sysible-artwork
+Package: sysible-workstation-artwork
 Architecture: all
+Provides: sysible-artwork
+Conflicts: sysible-artwork
+Replaces: sysible-artwork
 Depends: ${misc:Depends}
 Description: Sysible Workstation wallpapers and branding
  The finalized Sysible Workstation wallpaper set (Mesh, Fleet, Contour, and Aurora in

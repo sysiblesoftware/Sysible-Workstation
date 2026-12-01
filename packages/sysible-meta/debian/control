@@ -11,11 +11,19 @@ Package: sysible-workstation
 Architecture: all
 Multi-Arch: foreign
 Depends: ${misc:Depends},
- sysible-release,
- sysible-cli,
+# Edition-named: Server and Workstation ship DIFFERENT contents for each of
+# these, and both publish into the same sysible-stable suite, so under one
+# shared name apt served whichever edition's version was higher to both --
+# and Workstation's artwork and branding were the higher ones, so Server
+# hosts were being handed Workstation wallpapers on upgrade. Each still
+# Provides the old generic name, and Conflicts against it keeps the two
+# editions' copies mutually exclusive.
+# sysible-desktop-gnome is Workstation-only, so it never collided.
+ sysible-workstation-release,
+ sysible-workstation-cli,
  sysible-desktop-gnome,
- sysible-branding,
- sysible-artwork,
+ sysible-workstation-branding,
+ sysible-workstation-artwork,
 # --- system administration ---
  sudo, openssh-server, openssh-client, curl, wget, git, vim, nano, tmux,
 # libpam-pwquality enforces the password-quality floor (policy shipped in
