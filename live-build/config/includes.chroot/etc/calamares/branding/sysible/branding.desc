@@ -24,8 +24,19 @@ strings:
     donateUrl:           https://sysible.com/
 
 images:
-    productLogo:         "install-logo.png"
+    # productLogo is the SIDEBAR -- the dark vertical bar down the left of every
+    # page. That bar is #0d1117, which is the surface the SES lockup is drawn for:
+    # its ink is the site's dark-theme #e9f0f7, so it sits on the bar directly,
+    # with no plate. The company signs the chrome.
+    productLogo:         "ses-lockup.png"
+    # productIcon is the WINDOW and taskbar icon, which has to be square -- a
+    # 206x32 lockup there is letterboxed into a sliver by every desktop that draws
+    # it. So this slot carries the square Sysible Workstation mark.
     productIcon:         "install-logo.png"
+    # productWelcome is the HERO on the welcome page: the Sysible Workstation
+    # mark, the product's own space. This was briefly the other way round -- the
+    # lockup in the hero and the mark in the bar -- which is backwards: the page
+    # is about the product, the chrome is about the company.
     productWelcome:      "sysible-welcome.png"
 
 slideshow:               "show.qml"

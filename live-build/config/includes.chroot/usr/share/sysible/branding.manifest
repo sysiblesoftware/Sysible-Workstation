@@ -13,12 +13,13 @@ d0641e9b30d281cb95d7474ac7cdf9abf9b467e5f12d7421a46e0579662d9951  live-build/con
 d153d442105dce6f3f55319e72c536a9e5c24b589128437cf28b632b46db0d21  live-build/config/binary_grub/splash.tga
 332031ebccec66d8ae72f82def3ed2431dc4a6d69f346f535854c39b0e3a1c6a  live-build/config/includes.chroot/usr/share/plymouth/themes/sysible/logo.png
 36ef350e1c5a11e35d3e1f64627f15274c1c95d1f9fd0bc29f97710540dc31d6  live-build/config/includes.chroot/etc/calamares/branding/sysible/sysible-logo.png
+f272335a5cb29d1b30f3bfb6fa8fdf4d20adc5829913d12dc45c6f6286389d57  live-build/config/includes.chroot/etc/calamares/branding/sysible/ses-lockup.png
 4181646bae59325623951b0e3f3b20d7a572a72239d79f563051c0f0f5bf9c44  live-build/config/includes.chroot/etc/calamares/branding/sysible/sysible-welcome.png
 5477c837766dab4d810f452bb25d2c160f0af42fd750df79c2ac2b20cee13f9e  live-build/config/includes.chroot/etc/calamares/branding/sysible/mark.png
 1f566aa7d721cd172c212e4c6c73616c1cfa8a7939ca700d6ebc91d9f892b61c  live-build/config/includes.chroot/usr/share/pixmaps/sysible-face.png
 1f566aa7d721cd172c212e4c6c73616c1cfa8a7939ca700d6ebc91d9f892b61c  live-build/config/includes.chroot/etc/skel/.face
 1f566aa7d721cd172c212e4c6c73616c1cfa8a7939ca700d6ebc91d9f892b61c  live-build/config/includes.chroot/var/lib/AccountsService/icons/user
-a6b7c52b7e8a223f9c9b2f7f34dfce6f91cae6921351ad78e4356263a4c661b6  live-build/config/includes.chroot/etc/calamares/branding/sysible/install-logo.png
+4de09d28f5ac38f8a0e7abd354f09b9f2d003d56da2b10b987d518b93aa8109f  live-build/config/includes.chroot/etc/calamares/branding/sysible/install-logo.png
 251f50fc842709c543f4d9c29d318a2d52adc7f3542f97393f65b57edeb0ac3a  live-build/config/includes.chroot/usr/share/pixmaps/sysible-logo.png
 ab68e26e56ce9b1ba5c7e962e4e57a4ee0f69166606c5afb8d38c3df68178270  live-build/config/includes.chroot/usr/share/pixmaps/sysible-logo-dark.png
 fbcf321a78c4a0d332f436468d4ab658ca8e836b6bbf17e0e8481885aa51b55c  live-build/config/includes.chroot/usr/share/pixmaps/sysible-logo-light.png

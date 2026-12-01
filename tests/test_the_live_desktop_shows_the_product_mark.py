@@ -14,9 +14,10 @@ OS installer names the mark, and no launcher goes back to the installer-specific
 glyph.
 
 Deliberately NOT asserted here: that `sysible-install.svg` is absent from the
-tree. It is still the source of the Calamares window/sidebar icon
-(etc/calamares/branding/sysible/install-logo.png, render-branding.py:342), so a
-test demanding its removal would fail on a correct tree.
+tree. Nothing on the image wires it up any more -- the Calamares window and
+sidebar icon is now the product mark too -- but the file is still a valid
+themed icon in hicolor, and a test demanding its deletion would be about
+tidiness rather than about anything a user can see.
 """
 from pathlib import Path
 

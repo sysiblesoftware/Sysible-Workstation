@@ -32,7 +32,6 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = os.path.join(ROOT, "branding/logo/sysible-mark.svg")
 CONTROLLER_MARK = os.path.join(ROOT, "branding/logo/sysible-controller-mark.svg")
-INSTALL_SVG = os.path.join(ROOT, "live-build/config/includes.chroot/usr/share/icons/hicolor/scalable/apps/sysible-install.svg")
 LB = os.path.join(ROOT, "live-build/config")
 CHROOT = os.path.join(LB, "includes.chroot")
 
@@ -216,6 +215,81 @@ def splash(W, H):
     return canvas.convert("RGB")
 
 
+# --- SES company lockup ----------------------------------------------------
+# The Sysible Enterprise Software lockup, as it appears in the top bar of every
+# page on sysible.com. Geometry is taken from that bar's markup (and from
+# sysible-website/branding/ses-lockup.svg, which was lifted from the same
+# place): 23px/800 "SES", a 2x27 accent rule at x=48, then 12px/700 "SYSIBLE"
+# above 9px/600 "ENTERPRISE SOFTWARE" at 1.7 tracking, on a 206x32 field.
+#
+# WHY IT IS DRAWN HERE RATHER THAN RASTERISED FROM THAT SVG: the SVG sets
+# font-family="Sora, system-ui, ..." and fill="currentColor". Rendering it needs
+# Sora resolvable as a SYSTEM font and a colour supplied from outside the file,
+# neither of which is true in this build -- it would silently fall back to a
+# different face. Every other wordmark in this renderer is drawn with the
+# repository's own branding/fonts/Sora.ttf for exactly that reason.
+#
+# WHY A DARK PLATE: the site serves two themes. In light mode "SES"/"SYSIBLE"
+# are #131c30 (navy); in dark mode they are #e9f0f7. The dark-mode treatment is
+# the one people recognise as the company logo, and Calamares' welcome page is
+# light grey -- so the lockup is carried on its own dark plate, the same
+# #0a0d13 the site bar uses, instead of being recoloured to navy.
+SES_INK   = (233, 240, 247)      # site --text, dark theme  #e9f0f7
+SES_MUTED = (147, 161, 184)      # site --muted, dark theme #93a1b8
+SES_PLATE = (10, 13, 19)         # site --bg, dark theme    #0a0d13
+
+
+def _sora_weight(size, name):
+    """Sora at a named instance, falling back through heavier-to-lighter."""
+    f = ImageFont.truetype(FONT, size)
+    for nm in (name, "Bold", "SemiBold", "Regular"):
+        try:
+            f.set_variation_by_name(nm); break
+        except Exception:
+            continue
+    return f
+
+
+def _tracked(draw, text, font, x, baseline, fill, tracking):
+    """Left-aligned text with letter-spacing; returns the advance in px."""
+    total = 0.0
+    for ch in text:
+        draw.text((x + total, baseline), ch, font=font, fill=fill, anchor="ls")
+        total += draw.textlength(ch, font=font) + tracking
+    return total - tracking if text else 0.0
+
+
+def ses_lockup(plate_w, inner_frac=0.78, plate=True):
+    """The SES lockup, `plate_w` px wide.
+
+    plate=True draws it on the site's dark #0a0d13 rounded plate, for use over a
+    light surface. plate=False draws the ink alone on transparency, which is what
+    the installer's sidebar wants: that bar is already #0d1117, so the site's
+    dark-theme ink sits on it directly and a plate would just be a darker box
+    floating on a dark bar.
+    """
+    inner = plate_w * (inner_frac if plate else 0.94)
+    s = inner / 206.0                       # the SVG's design width
+    pad = plate_w * (0.085 if plate else 0.02)
+    plate_h = int(round(32 * s + 2 * pad))
+    img = Image.new("RGBA", (plate_w, plate_h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    if plate:
+        d.rounded_rectangle([0, 0, plate_w - 1, plate_h - 1],
+                            radius=int(plate_h * 0.22), fill=SES_PLATE + (255,))
+    ox, oy = (plate_w - inner) / 2.0, pad
+    _tracked(d, "SES", _sora_weight(int(round(23 * s)), "ExtraBold"),
+             ox, oy + 23 * s, SES_INK, -1 * s)
+    d.rounded_rectangle([ox + 48 * s, oy + 2.5 * s,
+                         ox + 50 * s, oy + 29.5 * s],
+                        radius=max(1, int(round(1 * s))), fill=GREEN + (255,))
+    _tracked(d, "SYSIBLE", _sora_weight(int(round(12 * s)), "Bold"),
+             ox + 60 * s, oy + 14 * s, SES_INK, 0.4 * s)
+    _tracked(d, "ENTERPRISE SOFTWARE", _sora_weight(int(round(9 * s)), "SemiBold"),
+             ox + 60 * s, oy + 26 * s, SES_MUTED, 1.7 * s)
+    return img
+
+
 def centred_mark(W, H, pad=0.06):
     """Transparent canvas W x H with the mark centred (for square-ish targets)."""
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -327,8 +401,15 @@ def build():
     # read soft/upscaled on HiDPI panels.
     A[C("usr/share/plymouth/themes/sysible/logo.png")] = vlockup(720, 640, FG_DARK)
     A[C("etc/calamares/branding/sysible/sysible-logo.png")] = centred_mark(96, 104, pad=0.02)
-    # Calamares HERO (productWelcome) + slideshow mark — the big centred logo.
+    # Calamares SIDEBAR (productLogo): the SES COMPANY lockup, drawn without a
+    # plate because the sidebar is already #0d1117 -- the site's dark-theme ink
+    # belongs on a dark bar, which is the whole reason it reads there. 2x so it
+    # stays sharp whether Calamares widens the bar to fit it or scales it down.
+    A[C("etc/calamares/branding/sysible/ses-lockup.png")] = ses_lockup(400, plate=False)
+    # Calamares HERO (productWelcome): the Sysible Workstation mark. The hero is
+    # the product's own space -- the company signs the sidebar.
     A[C("etc/calamares/branding/sysible/sysible-welcome.png")] = centred_mark(240, 260, pad=0.04)
+    # The slideshow mark, used by show.qml.
     A[C("etc/calamares/branding/sysible/mark.png")] = centred_mark(440, 476, pad=0.04)
     # Login / GDM / polkit avatar (.face) — the mark on the dark field, shown in a
     # circle. The 9000 hook copies sysible-face.png over .face + the AccountsService
@@ -337,9 +418,13 @@ def build():
     A[C("usr/share/pixmaps/sysible-face.png")] = _face
     A[C("etc/skel/.face")] = _face
     A[C("var/lib/AccountsService/icons/user")] = _face
-    # Calamares productLogo — render from the (solid, family-style) install icon so
-    # the install window matches the dock instead of the old hollow-gradient art.
-    A[C("etc/calamares/branding/sysible/install-logo.png")] = _svg_png(INSTALL_SVG, 512)
+    # Calamares productIcon (window + taskbar) — the Sysible Workstation mark. This
+    # used to render sysible-install.svg, the S with a download arrow, which is
+    # a glyph that appears nowhere else in the product; it was reported from a
+    # live session alongside the desktop launcher wearing the same thing. A
+    # window icon has to be square, so this slot keeps the square mark while the
+    # welcome page carries the wide SES lockup.
+    A[C("etc/calamares/branding/sysible/install-logo.png")] = centred_mark(512, 512, pad=0.04)
     # The SysTerm/install DOCK icons themselves are the approved art and are not
     # regenerated here (they derive from their own SVGs, not the brand mark).
     # Pixmaps (app + README + system).
