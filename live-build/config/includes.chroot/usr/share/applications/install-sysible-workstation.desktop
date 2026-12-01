@@ -5,12 +5,22 @@ Name=Install Sysible Workstation
 GenericName=System Installer
 Comment=Install Sysible Workstation to your hard disk
 Exec=sysible-os-installer
-Icon=sysible-install
+Icon=sysible-logo
 Terminal=false
 Categories=System;
 Keywords=install;installer;calamares;system;disk;
 StartupNotify=true
+# THE ICON IS THE PRODUCT MARK, NOT AN INSTALLER-SPECIFIC GLYPH.
+# This used to be "sysible-install" -- the S with a download arrow. On the live
+# desktop that icon is the first thing anyone sees of Sysible, and it showed a
+# glyph that appears nowhere else in the product: not on the lock screen, not in
+# the dock, not on the website. Reported from a live session, with a screenshot.
+# "sysible-logo" is the Sysible Workstation mark (branding/logo/sysible-mark.svg),
+# which is what every other Sysible launcher on this image already uses -- see
+# sysible-install.desktop, whose Icon= and --icon are both sysible-logo. It is
+# shipped at eight raster sizes plus scalable, so it stays crisp at dock size.
+#
 # The running window is Calamares (WM_CLASS "calamares"). Bind it to this launcher
-# so the dock/app-switcher shows the crisp themed "sysible-install" icon instead of
+# so the dock/app-switcher shows the crisp themed "sysible-logo" icon instead of
 # Calamares' own low-res window icon (which renders pixelated at dock size).
 StartupWMClass=calamares
