@@ -1,3 +1,12 @@
+sysible-workstation-cli (0.3.3) sysible; urgency=medium
+
+  * sysible: hand an unowned verb to sysiblectl instead of answering
+    "invalid choice: 'update' (choose from 'verify')". Reported from an
+    installed Workstation, where the fix had been made in the Server
+    edition's copy of the same CLI and could never reach this one.
+
+ -- Sysible <maintainers@sysible.com>  Tue, 02 Dec 2026 02:00:00 +0000
+
 sysible-workstation-cli (0.3.2) sysible; urgency=medium
 
   * renamed per edition: Server and Workstation ship different contents under
