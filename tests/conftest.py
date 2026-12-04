@@ -52,6 +52,31 @@ def script_source(name):
     raise AssertionError(f"{name} is in neither {PKG_BIN} nor {BIN}")
 UNITS = CHROOT / "usr" / "lib" / "systemd" / "system"
 
+
+def system_tool(name):
+    """The real system binary for `name`, for linking into the sandbox PATH.
+
+    Deliberately NOT shutil.which(): that answers with whatever this machine's
+    PATH puts first, and that can be a wrapper which does its job by re-exec'ing
+    the next command of the same name further along PATH -- development and CI
+    environments wrap `rm` exactly that way. Linked in here there IS no next one,
+    because the sandbox is the whole PATH (see _env), so the wrapper answers
+    "rm: command not found" with status 127 and the script under test fails for a
+    reason that is not in the script. `--uninstall` is the only path in the suite
+    that reaches an `rm`, on the checkouts, and under the script's `set -e` the
+    127 took the rest of the teardown down with it: the CLI links stayed, the
+    closing messages never printed, and the failure read as "install-sysible does
+    not remove the checkouts". The tool itself lives in a standard directory, so
+    look there first and fall back to PATH only for one that does not.
+    """
+    for d in ("/usr/bin", "/bin", "/usr/sbin", "/sbin"):
+        p = Path(d) / name
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
+    found = shutil.which(name)
+    return Path(found) if found else None
+
+
 # Fakes stand in for the whole outside world. Each logs its argv, and reads an
 # env var for the condition under test — so a test says "no network" by setting
 # FAKE_ONLINE=0 rather than by mocking a function the script does not have.
@@ -224,7 +249,7 @@ class Sandbox:
                      # silently answered "the old one" and the bring-up assertions
                      # failed for a reason that had nothing to do with the script.
                      "grep"):
-            real = shutil.which(name)
+            real = system_tool(name)
             if real and not (self.bin / name).exists():
                 (self.bin / name).symlink_to(real)
         # A copy of the real script, with only its install root redirected — the
