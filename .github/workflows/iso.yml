@@ -337,19 +337,20 @@ jobs:
             * **The login banner prints colour, not the codes for it.** The first screen
               after a console login was showing literal `[1m[32m` escape codes as text.
 
-            **Earlier, in 1.0.10 — the airgapped install.**
-            * **The platform installs on an airgapped network.** The ISO now
-              carries every Sysible container image, built beforehand, plus the
-              platform's source. A first boot loads them and brings the whole
-              stack up without reaching a registry, a package index or GitHub.
-              It used to build each app from source on your machine, and every
-              one of those builds fetched from PyPI, npm, Debian and Alpine — so
-              a machine that could not reach them could not finish setting up
-              software this image had offered to set up.
-            * **Nothing rebuilds what the image already carries.** Installing the
-              Sysible software starts from the shipped images and builds only
-              what is genuinely missing, so it is minutes rather than tens of
-              minutes.
+            **Earlier, in 1.0.10 — and SINCE REVERSED, so it is not how this
+            ISO behaves.** 1.0.10 baked every Sysible container image and the
+            platform's source into the ISO. Both are gone, and the build now
+            FAILS if either reappears:
+
+            * a payload made every existing ISO wrong the moment an app changed,
+              so shipping a one-line fix meant a forty-minute rebuild;
+            * the source carried a live GitHub token out of CI.
+
+            This ISO ships the operating system and everything the platform
+            needs to RUN — Docker, Ansible, podman, libvirt/QEMU, kubectl, helm,
+            tofu and the rest. The apps you pick during installation are cloned
+            from GitHub into /opt at first boot, so they are current on the day
+            you install rather than current on the day the ISO was cut.
             * **A build that cannot reach its registry says so immediately**,
               instead of spending the time first and then printing a buildkit
               trace whose one useful line was that DNS had failed.

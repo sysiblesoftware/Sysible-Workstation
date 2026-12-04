@@ -22,6 +22,22 @@ systemctl enable sysible-regenerate-ssh-host-keys.service 2>/dev/null || {
 }
 rm -f /etc/ssh/ssh_host_*key /etc/ssh/ssh_host_*key.pub 2>/dev/null || true
 
+# --- check the resolver before docker snapshots it -------------------------
+# Docker copies /etc/resolv.conf into a container when the container is CREATED
+# and never again, so a container made before DHCP settled keeps a broken
+# resolver for life. Reported as the SLOP updater failing "Could not resolve
+# host: github.com" on a machine whose own shell resolved it perfectly. The
+# unit runs the existing guard before docker.service, so the list docker copies
+# has already been checked. Enabled the same belt-and-braces way as the unit
+# above: `systemctl enable` is filesystem-only in a build chroot and has failed
+# silently here before.
+chmod 0755 /usr/lib/sysible/sysible-dns-guard 2>/dev/null || true
+systemctl enable sysible-dns-guard.service 2>/dev/null || {
+    mkdir -p /etc/systemd/system/multi-user.target.wants
+    ln -sf /usr/lib/systemd/system/sysible-dns-guard.service \
+        /etc/systemd/system/multi-user.target.wants/sysible-dns-guard.service
+}
+
 # Verify what THIS hook is responsible for. It lives here, not in
 # 9500-sysible-verify, because hooks run in lexical order and 9500 runs first:
 # asserting these there made the "no baked keys" check pass vacuously (the keys
